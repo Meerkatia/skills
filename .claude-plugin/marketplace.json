@@ -13,7 +13,7 @@
         "path": "plugins/arche",
         "sha": "381987a808189000b2a6c39f4f53ee9ba83147e4"
       },
-      "description": "Change one line of SQL. See what it affects. Map an unfamiliar or AI-changed repository: key files, dependencies, feature flows and column lineage, every claim linked to a source line, in an offline HTML report.",
+      "description": "Change one line of SQL. See what it affects. Trace downstream columns, tables and files before merging AI-generated changes.",
       "homepage": "https://github.com/Meerkatia/arche",
       "repository": "https://github.com/Meerkatia/arche",
       "license": "MIT"
@@ -26,7 +26,7 @@
         "path": "plugins/fons",
         "sha": "cdddfbfbbfd7883d73a7c1ed47bbef87c54b46f8"
       },
-      "description": "Query anything. One binary. The fons skill: Claude queries your sources read-only with the fons command line."
+      "description": "Query anything. One binary. Run read-only SQL across CSV, Parquet, PostgreSQL, MySQL, DuckDB and more. Needs the fons program."
     },
     {
       "name": "de-arsenal",
@@ -36,7 +36,7 @@
         "path": "plugins/de-arsenal",
         "sha": "9459ea7fab560d19067ed0c78153d3e68f6dc28e"
       },
-      "description": "Your pipeline failed halfway. Pick up where it stopped. Describe a data job in plain words: files, APIs and databases in, clean tables out, with a preview of what will change before it publishes."
+      "description": "Your pipeline failed halfway. Pick up where it stopped. Build resilient data pipelines with automatic resume and preview SQL changes before publishing. Uses the DE Arsenal CLI."
     },
     {
       "name": "guardmeerkat",
@@ -45,7 +45,7 @@
         "url": "https://github.com/Meerkatia/guardmeerkat.git",
         "sha": "a12005563fed78445893857d38c5f1d8d2006ea3"
       },
-      "description": "Your AI built an app. Is it safe to ship? Checks for exposed keys, open access rules and risky agent skills. Verified findings only, GO / NO-GO verdict, copy-paste fixes."
+      "description": "Your AI built an app. Is it safe to ship? Check for exposed secrets, misconfigurations and risky AI skills before launch."
     }
   ]
 }
