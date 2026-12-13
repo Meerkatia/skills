@@ -1,0 +1,15 @@
+#!/bin/sh
+# guardmeerkat pre-commit hook: refuse a commit that would ship a confirmed high/critical problem.
+# Install:  cp skills/guardmeerkat/scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+# Skip once (you own the consequences):  git commit --no-verify
+dir=$(git rev-parse --show-toplevel) || exit 0
+scan=""
+for c in "$dir/skills/guardmeerkat/scripts/scan.py" "$HOME/.claude/skills/guardmeerkat/scripts/scan.py" "$HOME/.agents/skills/guardmeerkat/scripts/scan.py"; do
+  [ -f "$c" ] && scan="$c" && break
+done
+[ -z "$scan" ] && { echo "guardmeerkat: scan.py not found, skipping"; exit 0; }
+python3 "$scan" "$dir" --min-severity high || {
+  echo ""
+  echo "guardmeerkat: commit blocked. Fix the findings above, or add a fingerprint to .guardmeerkat-ignore if it is intentional."
+  exit 1
+}

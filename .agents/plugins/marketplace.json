@@ -1,0 +1,53 @@
+{
+  "name": "meerkatia",
+  "plugins": [
+    {
+      "name": "arche",
+      "source": {
+        "source": "local",
+        "path": "./plugins/arche"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "fons",
+      "source": {
+        "source": "local",
+        "path": "./plugins/fons"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Data"
+    },
+    {
+      "name": "de-arsenal",
+      "source": {
+        "source": "local",
+        "path": "./plugins/de-arsenal"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Data"
+    },
+    {
+      "name": "guardmeerkat",
+      "source": {
+        "source": "local",
+        "path": "./plugins/guardmeerkat"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Security"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "arche",
+  "version": "1.9.0",
+  "description": "Map source files, dependencies and SQL lineage in a local HTML report.",
+  "skills": "./skills/",
+  "homepage": "https://meerkatia.github.io/projects/arche/",
+  "repository": "https://github.com/Meerkatia/arche"
+}

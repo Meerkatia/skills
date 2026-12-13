@@ -1,10 +1,29 @@
 # Meerkatia Skills
 
-Official releases · 공식 배포 채널
+One marketplace for Codex and Claude Code · Codex와 Claude Code를 위한 공식 마켓플레이스
 
 [Guides](https://meerkatia.github.io/) · [사용 가이드](https://meerkatia.github.io/ko/)
 
-Register once and choose the tools you need. 한 번 등록하고 필요한 도구만 설치하세요.
+Choose your agent, register once, then install only the tools you need.
+사용 중인 에이전트에서 한 번 등록한 뒤 필요한 도구만 설치하세요.
+
+## Codex CLI
+
+```sh
+codex plugin marketplace add Meerkatia/skills
+codex plugin add arche@meerkatia
+codex plugin add fons@meerkatia
+codex plugin add de-arsenal@meerkatia
+codex plugin add guardmeerkat@meerkatia
+```
+
+Check with `codex plugin list`, then start a new session. Try `$arche Map this repository and cite the entry points.`
+설치 후 새 세션에서 `$arche 이 저장소의 진입점과 관련 파일을 근거와 함께 설명해 줘`로 시작하세요.
+
+These are skill-only plugins. DE Arsenal uses its portable workflow and Guardmeerkat runs on request. The CLI dependencies below are installed separately.
+Codex에서는 DE Arsenal 통합 스킬을 사용합니다. Guardmeerkat의 Claude 전용 자동 훅은 등록되지 않습니다. 외부 CLI는 별도로 설치하세요.
+
+## Claude Code
 
 ```sh
 claude plugin marketplace add Meerkatia/skills
@@ -20,9 +39,9 @@ claude plugin install guardmeerkat@meerkatia
 | [arche](https://github.com/Meerkatia/arche) | Map a codebase · 코드 구조 분석 | Python 3.9+ |
 | [fons](https://github.com/Meerkatia/fons#install) | Query files and databases · 데이터 조회 | fons CLI |
 | [DE Arsenal](https://github.com/Meerkatia/de-arsenal#install) | Run and check a pipeline · 파이프라인 검증 | Python 3.11+, arsenal CLI |
-| [Guardmeerkat](https://github.com/Meerkatia/guardmeerkat) | Review an app or a skill · 출시 전 점검 | Python 3, includes skill monitoring hooks |
+| [Guardmeerkat](https://github.com/Meerkatia/guardmeerkat) | Review an app or a skill · 출시 전 점검 | Python 3, monitoring hooks on Claude Code |
 
-## Existing installations
+## Existing Claude installations
 
 Run `claude plugin list` to check your current installation. Keep your existing @kooeric source if already registered. For new installations use Meerkatia/skills. To switch a user-scoped plugin, add Meerkatia/skills, uninstall the old copy with `claude plugin uninstall arche@kooeric`, then run `claude plugin install arche@meerkatia`. Substitute the plugin name as needed.
 
@@ -41,3 +60,16 @@ One order appeared twice. [Watch the 30-second walkthrough](https://meerkatia.gi
 | ![DE Arsenal produces three orders on both runs](https://meerkatia.github.io/assets/launch/demos/de-arsenal.gif) | ![Guardmeerkat reports no static findings in the sample](https://meerkatia.github.io/assets/launch/demos/guardmeerkat.gif) |
 
 These animations summarize a sample run. The static scan does not cover live behavior.
+
+## Maintaining the two catalogs
+
+Claude Code reads `.claude-plugin/marketplace.json`. Codex reads `.agents/plugins/marketplace.json` and installs local packages under `plugins/`. Each package includes its original license and a SOURCE.json with the upstream commit and path.
+
+Update the Claude pins first. With Python 3.9+ and local clones of the four upstream repositories containing those commits, regenerate the Codex files and review the diff. Make upstream changes in the original repositories.
+
+```sh
+python3 scripts/sync_codex.py /path/to/clones
+python3 scripts/sync_codex.py /path/to/clones --check
+bash scripts/test_codex.sh
+claude plugin validate .claude-plugin/marketplace.json
+```

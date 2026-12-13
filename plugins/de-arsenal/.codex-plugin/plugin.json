@@ -1,0 +1,8 @@
+{
+  "name": "de-arsenal",
+  "version": "1.5.1",
+  "description": "Build and verify repeatable local pipelines with the arsenal CLI.",
+  "skills": "./skills/",
+  "homepage": "https://meerkatia.github.io/projects/de-arsenal/",
+  "repository": "https://github.com/Meerkatia/de-arsenal"
+}

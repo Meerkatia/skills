@@ -1,0 +1,8 @@
+{
+  "name": "fons",
+  "version": "0.6.0",
+  "description": "Query registered files and databases read-only with the fons CLI.",
+  "skills": "./skills/",
+  "homepage": "https://meerkatia.github.io/projects/fons/",
+  "repository": "https://github.com/Meerkatia/fons"
+}
