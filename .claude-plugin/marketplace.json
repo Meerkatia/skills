@@ -1,0 +1,51 @@
+{
+  "name": "meerkatia",
+  "description": "Official Meerkatia tools for Claude Code",
+  "owner": {
+    "name": "Meerkatia"
+  },
+  "plugins": [
+    {
+      "name": "arche",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/Meerkatia/arche.git",
+        "path": "plugins/arche",
+        "sha": "b2124264078f4717da39a628a58b287c1e4b3d30"
+      },
+      "description": "Map an unfamiliar or AI-changed repository: key files, dependencies, feature flows and column lineage, every claim linked to a source line, in an offline HTML report.",
+      "homepage": "https://github.com/Meerkatia/arche",
+      "repository": "https://github.com/Meerkatia/arche",
+      "license": "MIT"
+    },
+    {
+      "name": "fons",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/Meerkatia/fons.git",
+        "path": "plugins/fons",
+        "sha": "b8e41310964f4f7acea59331d1620d8380f2df8e"
+      },
+      "description": "The fons skill: Claude queries your sources read-only with the fons command line."
+    },
+    {
+      "name": "de-arsenal",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/Meerkatia/de-arsenal.git",
+        "path": "plugins/de-arsenal",
+        "sha": "207aefe78dbc9c1b56b23cf68817219de89f8445"
+      },
+      "description": "Describe a data job in plain words: files, APIs and databases in, clean tables out. Pipelines that resume after a crash and show what will change before they publish."
+    },
+    {
+      "name": "guardmeerkat",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/Meerkatia/guardmeerkat.git",
+        "sha": "c70be3a09d3dacd3ad6b281f6e7342919d640d7b"
+      },
+      "description": "Is your vibe-coded app safe to launch? Verified findings only, GO / NO-GO verdict, copy-paste fixes."
+    }
+  ]
+}
