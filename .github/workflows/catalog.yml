@@ -1,0 +1,24 @@
+name: Marketplace sync
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare Codex bundles with Claude source pins
+        run: bash scripts/check_catalog.sh
+      - name: Test all four Codex installs
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mk-cli" --no-audit --no-fund @openai/codex@0.177.4
+          PATH="$RUNNER_TEMP/mk-cli/node_modules/.bin:$PATH" bash scripts/test_codex.sh
