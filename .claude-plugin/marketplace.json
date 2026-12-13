@@ -34,7 +34,7 @@
         "source": "git-subdir",
         "url": "https://github.com/Meerkatia/de-arsenal.git",
         "path": "plugins/de-arsenal",
-        "sha": "c63820bb5f09f37de6a2ebe51e87677a1cae1e1d"
+        "sha": "9459ea7fab560d19067ed0c78153d3e68f6dc28e"
       },
       "description": "Describe a data job in plain words: files, APIs and databases in, clean tables out. Pipelines that resume after a crash and show what will change before they publish."
     },

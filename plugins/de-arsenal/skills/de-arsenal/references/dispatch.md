@@ -42,7 +42,7 @@ destination:
 
 For Slack, `type: slack`, `url: ${SLACK_WEBHOOK_URL}` and a `text:` template
 such as `"{customer_id}: risk {risk_score}"`. Fields:
-[dispatch-schema.md](https://github.com/KooEric/de-arsenal/blob/main/docs/reference/dispatch-schema.md).
+[dispatch-schema.md](https://github.com/Meerkatia/de-arsenal/blob/main/docs/reference/dispatch-schema.md).
 
 `${ENV_VAR}` works in `url` and `headers` and is never stored. It is **not**
 expanded in `body` or `text`, so never put a secret there.

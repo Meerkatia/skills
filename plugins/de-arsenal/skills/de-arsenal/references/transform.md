@@ -133,7 +133,7 @@ ballista plan transform.yaml --profile ballista-k8s.yaml --input-version <snapsh
 `<snapshot>` is an immutable version of the input (an Iceberg snapshot id).
 `ballista run` refuses to submit without a verified cluster and an atomic
 output; leave the submission, and adding `distributed:` to `arsenal.yaml`, to
-the person who owns the cluster. Profile fields: [ballista-profile-schema.md](https://github.com/KooEric/de-arsenal/blob/main/docs/reference/ballista-profile-schema.md).
+the person who owns the cluster. Profile fields: [ballista-profile-schema.md](https://github.com/Meerkatia/de-arsenal/blob/main/docs/reference/ballista-profile-schema.md).
 
 ## Done when
 

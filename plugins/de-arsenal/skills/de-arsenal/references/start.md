@@ -154,7 +154,7 @@ team, propose changes on a branch rather than editing what is scheduled.
 ## Building it
 
 Check for the CLI with `arsenal --version`. If it is missing, ask the person to
-install it from the [install table](https://github.com/KooEric/de-arsenal#install) (Python 3.11+), with an extra only when the
+install it from the [install table](https://github.com/Meerkatia/de-arsenal#install) (Python 3.11+), with an extra only when the
 destination needs one: `postgres`, `redshift`, `iceberg`. Do not install it yourself.
 
 Scaffold from the closest recipe, or write the three files directly:

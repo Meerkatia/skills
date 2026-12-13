@@ -6,7 +6,7 @@ not, and a rule without them fails `vigil test`. Vigil is experimental and reads
 one log source today: AWS CloudTrail management events.
 
 Vigil is a separate package. If `vigil` is not on PATH, ask the person to install it
-(the [install table](https://github.com/KooEric/de-arsenal#install) has the line).
+(the [install table](https://github.com/Meerkatia/de-arsenal#install) has the line).
 
 ## 1. Get events
 
@@ -29,7 +29,7 @@ arsenal check && arsenal run
 
 Digest files under `CloudTrail-Digest/` are skipped. Logs from another source
 must be mapped to the same columns with the same rules for `outcome` and
-`mfa_used`; the mapping is in [vigil-ocsf-mapping.md](https://github.com/KooEric/de-arsenal/blob/main/docs/reference/vigil-ocsf-mapping.md).
+`mfa_used`; the mapping is in [vigil-ocsf-mapping.md](https://github.com/Meerkatia/de-arsenal/blob/main/docs/reference/vigil-ocsf-mapping.md).
 
 ## 2. Test, run, look at coverage
 

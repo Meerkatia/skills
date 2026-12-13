@@ -19,7 +19,7 @@ cannot.
 
 ## 1. Write the stream spec
 
-Start from the field reference [stream-schema.md](https://github.com/KooEric/de-arsenal/blob/main/docs/reference/stream-schema.md) and this
+Start from the field reference [stream-schema.md](https://github.com/Meerkatia/de-arsenal/blob/main/docs/reference/stream-schema.md) and this
 shape (a REST feed into Parquet):
 
 ```yaml

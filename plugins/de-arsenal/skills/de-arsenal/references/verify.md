@@ -5,7 +5,7 @@ aggregates: row counts, empty and duplicate keys, keys on one side only, how man
 changed per column, numeric totals, and schema changes. No row leaves the warehouse.
 
 Libra is a separate package. If `libra` is not on PATH, ask the person to install it
-from the [install table](https://github.com/KooEric/de-arsenal#install); Databricks and Snowflake need the matching extra, DuckDB none.
+from the [install table](https://github.com/Meerkatia/de-arsenal#install); Databricks and Snowflake need the matching extra, DuckDB none.
 
 ## 1. Run it after every SQL edit
 
