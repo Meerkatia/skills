@@ -34,7 +34,7 @@ def cell(text):
     return text.replace("|", "\\|")
 
 
-REPO_URL = "https://github.com/KooEric/arche"
+REPO_URL = "https://github.com/Meerkatia/arche"
 _DETAIL_CAPS = (None, 2000, 500, 100, 20, 0)
 _SEED_ORDER = {"removed": 0, "redefined": 1, "added": 2, "file": 3}
 _SEED_LABEL = {"removed": "Removed", "redefined": "Redefined", "added": "Added",
