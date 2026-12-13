@@ -73,3 +73,5 @@ python3 scripts/sync_codex.py /path/to/clones --check
 bash scripts/test_codex.sh
 claude plugin validate .claude-plugin/marketplace.json
 ```
+
+Run `bash scripts/check_catalog.sh` with Git, jq and Python to fetch the pinned public commits into a temporary directory and compare plugin metadata, files and executable bits. Pin updates are reviewed changes. The check never advances a version automatically.
