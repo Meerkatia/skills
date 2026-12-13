@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 252 52" width="252" height="52">
+<title>Meerkatia</title>
+<rect width="252" height="52" rx="10" fill="#fff8e9"/>
+<path d="M10 5h36v27Q44 42 28 48Q12 42 10 32Z" fill="#943922"/>
+<path d="M16 32V16l12 12 12-12v16M23 35h10" fill="none" stroke="#ffe3a8" stroke-width="3"/>
+<text x="57" y="35" fill="#45281c" font-family="Georgia,serif" font-size="26" letter-spacing="1" font-weight="bold">MEERKATIA</text>
+</svg>

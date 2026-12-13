@@ -11,7 +11,7 @@
         "source": "git-subdir",
         "url": "https://github.com/Meerkatia/arche.git",
         "path": "plugins/arche",
-        "sha": "b2124264078f4717da39a628a58b287c1e4b3d30"
+        "sha": "87e93bfa2e7a2c4b984e5cdf06d74baf646a6282"
       },
       "description": "Map an unfamiliar or AI-changed repository: key files, dependencies, feature flows and column lineage, every claim linked to a source line, in an offline HTML report.",
       "homepage": "https://github.com/Meerkatia/arche",
@@ -24,7 +24,7 @@
         "source": "git-subdir",
         "url": "https://github.com/Meerkatia/fons.git",
         "path": "plugins/fons",
-        "sha": "b8e41310964f4f7acea59331d1620d8380f2df8e"
+        "sha": "cdddfbfbbfd7883d73a7c1ed47bbef87c54b46f8"
       },
       "description": "The fons skill: Claude queries your sources read-only with the fons command line."
     },
@@ -34,7 +34,7 @@
         "source": "git-subdir",
         "url": "https://github.com/Meerkatia/de-arsenal.git",
         "path": "plugins/de-arsenal",
-        "sha": "207aefe78dbc9c1b56b23cf68817219de89f8445"
+        "sha": "c63820bb5f09f37de6a2ebe51e87677a1cae1e1d"
       },
       "description": "Describe a data job in plain words: files, APIs and databases in, clean tables out. Pipelines that resume after a crash and show what will change before they publish."
     },
@@ -43,7 +43,7 @@
       "source": {
         "source": "url",
         "url": "https://github.com/Meerkatia/guardmeerkat.git",
-        "sha": "c70be3a09d3dacd3ad6b281f6e7342919d640d7b"
+        "sha": "0869b1c5a4faf6ab9248ed0b87497bb66880dbe2"
       },
       "description": "Is your vibe-coded app safe to launch? Verified findings only, GO / NO-GO verdict, copy-paste fixes."
     }

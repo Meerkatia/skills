@@ -29,3 +29,15 @@ Run `claude plugin list` to check your current installation. Keep your existing 
 기존 @kooeric 사용자는 등록 주소를 유지할 수 있습니다. 같은 도구를 두 채널에서 중복 설치하지 마세요. 새 사용자는 Meerkatia/skills로 시작하세요.
 
 Each source is pinned to a reviewed commit. Validate changes with `claude plugin validate .claude-plugin/marketplace.json`.
+
+## Why did sales drop by $17?
+
+One order appeared twice. [Watch the 30-second walkthrough](https://meerkatia.github.io/#demo) or [run the sample](https://github.com/Meerkatia/meerkatia.github.io/tree/main/_demo).
+
+| Map the code | Query the source |
+| --- | --- |
+| ![Arche maps two source files](https://meerkatia.github.io/assets/launch/demos/arche.gif) | ![Fons finds four rows totaling 176.49](https://meerkatia.github.io/assets/launch/demos/fons.gif) |
+| **Remove duplicate IDs** | **Review the code** |
+| ![DE Arsenal produces three orders on both runs](https://meerkatia.github.io/assets/launch/demos/de-arsenal.gif) | ![Guardmeerkat reports no static findings in the sample](https://meerkatia.github.io/assets/launch/demos/guardmeerkat.gif) |
+
+These animations summarize a sample run. The static scan does not cover live behavior.
