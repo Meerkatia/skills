@@ -11,7 +11,7 @@
         "source": "git-subdir",
         "url": "https://github.com/Meerkatia/arche.git",
         "path": "plugins/arche",
-        "sha": "87e93bfa2e7a2c4b984e5cdf06d74baf646a6282"
+        "sha": "381987a808189000b2a6c39f4f53ee9ba83147e4"
       },
       "description": "Map an unfamiliar or AI-changed repository: key files, dependencies, feature flows and column lineage, every claim linked to a source line, in an offline HTML report.",
       "homepage": "https://github.com/Meerkatia/arche",
@@ -43,7 +43,7 @@
       "source": {
         "source": "url",
         "url": "https://github.com/Meerkatia/guardmeerkat.git",
-        "sha": "0869b1c5a4faf6ab9248ed0b87497bb66880dbe2"
+        "sha": "a12005563fed78445893857d38c5f1d8d2006ea3"
       },
       "description": "Is your vibe-coded app safe to launch? Verified findings only, GO / NO-GO verdict, copy-paste fixes."
     }
