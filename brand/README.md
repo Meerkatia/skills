@@ -16,6 +16,20 @@
 
 영문 제목은 Liberation Serif Bold, 본문은 Liberation Sans, 한글은 Noto Sans KR, 명령은 고정폭 글꼴을 권장한다. 모바일에서 제목은 두 줄 이내로 줄인다.
 
+## 슬로건
+
+모든 곳(GitHub 설명, README 첫 줄, 홈페이지, 플러그인 설명, 디렉터리 제출 자료)에서 아래 문장을 글자 그대로 쓴다. 첫 문장은 사용자가 겪는 상황이나 질문이고, 둘째 문장에 실제 기능과 검색 키워드를 넣는다. SKILL.md의 description은 슬로건으로 바꾸지 않는다(에이전트가 언제 쓸지 판단하는 문장이다).
+
+| 대상 | English | 한국어 |
+|---|---|---|
+| Meerkatia | Check what your AI built. Then trust it. | AI가 바꾼 코드와 데이터를, 믿기 전에 확인한다 |
+| arche | Change one line of SQL. See what it affects. | SQL 한 줄을 바꾸면, 어디에 영향이 가는지 본다 |
+| fons | Query anything. One binary. | 무엇이든 조회한다. 바이너리 하나로 |
+| DE Arsenal | Your pipeline failed halfway. Pick up where it stopped. | 중간에 멈춘 파이프라인, 멈춘 곳부터 다시 돈다 |
+| Guardmeerkat | Your AI built an app. Is it safe to ship? | AI가 앱을 만들었다. 지금 출시해도 될까? |
+
+도구가 확정하지 않는 것을 약속하지 않는다. arche는 영향 범위를 보여 줄 뿐 오류를 확정하지 않으므로 "breaks"를 쓰지 않는다. Guardmeerkat의 GO는 안전 보증이 아니므로 "safe"는 질문으로만 쓰고 "secure", "안전하게"처럼 단정하지 않는다.
+
 ## 캐릭터와 메시지
 
 | 도구 | 미어캣 | 역할 | 한 줄 성격 | 사용자의 첫 질문 |
