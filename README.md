@@ -56,11 +56,11 @@ One order appeared twice. [Watch the 30-second walkthrough](https://meerkatia.gi
 
 | Map the code | Query the source |
 | --- | --- |
-| ![arche maps two source files](https://meerkatia.github.io/assets/launch/demos/arche.gif) | ![fons finds four rows totaling 176.49](https://meerkatia.github.io/assets/launch/demos/fons.gif) |
+| ![arche maps two source files](https://meerkatia.github.io/assets/terminal/arche.gif) | ![fons finds four rows totaling 176.49](https://meerkatia.github.io/assets/terminal/fons.gif) |
 | **Remove duplicate IDs** | **Review the code** |
-| ![DE Arsenal produces three orders on both runs](https://meerkatia.github.io/assets/launch/demos/de-arsenal.gif) | ![Guardmeerkat reports NO-GO: VITE_STRIPE_SECRET_KEY in dashboard.js ships to the browser](https://meerkatia.github.io/assets/launch/demos/guardmeerkat.gif) |
+| ![DE Arsenal produces three orders on both runs](https://meerkatia.github.io/assets/terminal/de-arsenal.gif) | ![Guardmeerkat reports NO-GO: VITE_STRIPE_SECRET_KEY in dashboard.js ships to the browser](https://meerkatia.github.io/assets/terminal/guardmeerkat.gif) |
 
-These animations summarize a sample run. The static scan does not cover live behavior.
+These GIFs replay Bash sessions with sample data. [Claude Code installation](https://meerkatia.github.io/assets/terminal/claude.gif) · [Codex installation](https://meerkatia.github.io/assets/terminal/codex.gif) · [Raw recordings](https://github.com/Meerkatia/meerkatia.github.io/tree/main/assets/terminal). The static scan does not cover live behavior.
 
 ## Maintaining the two catalogs
 
