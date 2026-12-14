@@ -1,11 +1,12 @@
-# Meerkatia Skills
+# Meerkatia skills for Claude Code and Codex
 
-One marketplace for Codex and Claude Code · Codex와 Claude Code를 위한 공식 마켓플레이스
+[arche](https://meerkatia.github.io/projects/arche/) traces SQL changes. [fons](https://meerkatia.github.io/projects/fons/) queries files and databases. [de arsenal](https://meerkatia.github.io/projects/de-arsenal/) runs data pipelines. [guardmeerkat](https://meerkatia.github.io/projects/guardmeerkat/) reviews app code and skills for security issues.
 
-[Guides](https://meerkatia.github.io/) · [사용 가이드](https://meerkatia.github.io/ko/)
+[Sample prompts](https://meerkatia.github.io/#playground) · [한국어 사용 예시](https://meerkatia.github.io/ko/#playground)
 
-Choose your agent, register once, then install only the tools you need.
-사용 중인 에이전트에서 한 번 등록한 뒤 필요한 도구만 설치하세요.
+Choose your agent below. Run the first line once, then run the install line for each skill you want.
+
+사용 중인 에이전트의 첫 줄로 마켓플레이스를 등록하세요. 나머지 네 줄 중 설치할 스킬의 명령만 실행하면 됩니다.
 
 ## Codex CLI
 
