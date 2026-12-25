@@ -5,11 +5,14 @@ Finds the mistakes that get vibe-coded apps breached on launch day:
 leaked keys, open Supabase/Firebase data, unverified payment webhooks,
 LLM keys in the browser and unauthenticated AI endpoints (billing abuse).
 
-It only reads files. It never runs the target app and never uses a key it finds.
+It only reads files. It never runs the target app and never uses a key it finds. The one
+file it writes into a project is `.guardmeerkat-ignore`, and only when asked with --rule-out.
 
 Usage:
   python3 scan.py [PATH] [--json OUT.json] [--min-severity low|medium|high|critical]
-                  [--history] [--sarif OUT.sarif] [--html OUT.html] [--quiet]
+                  [--history] [--sarif OUT.sarif] [--html OUT.html] [--markdown OUT.md]
+                  [--diff BASE] [--baseline BEFORE.json] [--quiet]
+  python3 scan.py [PATH] --rule-out FINGERPRINT --because "file:line <the control that makes it safe>"
 
 Exit codes: 0 = GO, 1 = NO-GO (a confirmed high/critical finding), 2 = usage error.
 """
@@ -26,7 +29,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, asdict, field
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 
 SKIP_DIRS = {
     ".git", "node_modules", "dist", "build", ".next", ".nuxt", ".svelte-kit", ".output",
@@ -41,6 +44,10 @@ TEXT_EXT = {
 }
 MAX_BYTES = 1_000_000
 SEV_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+IGNORE_FILE = ".guardmeerkat-ignore"
+# `path/to/file.ext:LINE` inside a reason: the control that makes a lead safe
+CONTROL = re.compile(r"([A-Za-z0-9_@.\[\]()+-]+(?:/[A-Za-z0-9_@.\[\]()+-]+)*\.[A-Za-z0-9]+):(\d+)")
+MARKDOWN_MARKER = "<!-- guardmeerkat -->"
 
 
 @dataclass
@@ -1051,21 +1058,114 @@ def to_sarif(findings: list[Finding]) -> dict:
                                   for f in findings]}]}
 
 
-def load_ignore(root: str) -> set[str]:
-    p = os.path.join(root, ".guardmeerkat-ignore")
-    out = set()
+def load_ignore(root: str) -> dict[str, str]:
+    """`.guardmeerkat-ignore`: one fingerprint per line; text after `#` is the reason it is safe."""
+    p = os.path.join(root, IGNORE_FILE)
+    out: dict[str, str] = {}
     if os.path.exists(p):
-        for ln in open(p, encoding="utf-8"):
-            ln = ln.split("#", 1)[0].strip()
-            if ln:
-                out.add(ln)
+        with open(p, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+        for ln in lines:
+            fp, _, why = ln.partition("#")
+            fp = fp.strip()
+            if fp:
+                out[fp] = why.strip()
     return out
 
 
-def render(findings, verdict, stack, comparing=False) -> str:
+def named_control(root: str, reason: str) -> str:
+    """The `file:line` in a reason, if that file exists in the project and has that line, else ""."""
+    for m in CONTROL.finditer(reason or ""):
+        rel, ln = m.group(1), int(m.group(2))
+        path = os.path.normpath(os.path.join(root, rel))
+        if not path.startswith(os.path.normpath(root) + os.sep) or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "rb") as fh:
+                count = fh.read(MAX_BYTES * 5).count(b"\n") + 1
+        except OSError:
+            continue
+        if 0 < ln <= count:
+            return f"{rel}:{ln}"
+    return ""
+
+
+def rule_out(root: str, fingerprint: str, because: str, findings: list[Finding]) -> str | None:
+    """Record a lead as safe on purpose. Returns an error message, or None when it was written."""
+    fingerprint = fingerprint.lstrip("#").strip()
+    if not any(f.fingerprint == fingerprint for f in findings):
+        return f"no current finding has fingerprint {fingerprint}; copy it from the report (#...)"
+    if "\n" in because or "#" in because:
+        return "keep the reason on one line, without '#'"
+    if not named_control(root, because):
+        return ("name the control that makes it safe, as file:line of this project, for example\n"
+                "  --because \"middleware.ts:14 requireUser() runs before every /api/admin route\"\n"
+                "A lead you can neither confirm nor rule out stays open: leave it in the report.")
+    p = os.path.join(root, IGNORE_FILE)
+    lead = ""
+    if os.path.exists(p) and os.path.getsize(p):
+        with open(p, "rb") as fh:
+            lead = "" if fh.read().endswith(b"\n") else "\n"
+    with open(p, "a", encoding="utf-8") as fh:
+        fh.write(f"{lead}{fingerprint}  # {because.strip()}\n")
+    return None
+
+
+def changed_files(root: str, base: str) -> set[str] | None:
+    """Files changed since the merge base with `base` (committed, staged, unstaged or new), relative to root."""
+    def git(*args):
+        r = subprocess.run(["git", "-C", root, *args], capture_output=True, timeout=60)
+        return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+    mb = (git("merge-base", base, "HEAD") or "").strip() or base
+    diff = git("diff", "--name-only", "--relative", "--no-renames", "-z", mb)
+    if diff is None:
+        return None
+    new = git("ls-files", "-z", "-o", "--exclude-standard") or ""
+    return {p for p in (diff + new).split("\0") if p}
+
+
+def to_markdown(findings, verdict, stack, ruled=(), diff=None) -> str:
+    """A short report for a pull request comment. Never shows evidence lines, so never any part of a secret."""
+    fix_now = [f for f in findings if f.confidence == "confirmed" and SEV_ORDER[f.severity] >= 2]
+    look = [f for f in findings if f not in fix_now and SEV_ORDER[f.severity] >= 1]
+    notes = [f for f in findings if SEV_ORDER[f.severity] == 0]
+    icon = {"NO-GO": "\U0001F534", "CHECK": "\U0001F7E1", "GO": "\U0001F7E2"}[verdict]
+    cell = lambda t: str(t).replace("|", "\\|").replace("\n", " ")
+    out = [MARKDOWN_MARKER, f"### {icon} Guardmeerkat: {verdict}", ""]
+    if diff is not None:
+        out.append(f"Only the {diff['files']} file(s) this change touches (since `{cell(diff['base'])[:40]}`) were judged. "
+                   "Findings elsewhere in the repository are not shown.")
+        out.append("")
+
+    def table(title, items):
+        out.extend([f"**{title} ({len(items)})**", "", "| | Where | Problem | Fix |", "|---|---|---|---|"])
+        for n, f in enumerate(items, 1):
+            loc = f"{f.file}:{f.line}" if f.line else f.file
+            out.append(f"| {n} | `{cell(loc)}` | {cell(f.title)} ({f.severity}, {f.rule}) | {cell(f.fix)} |")
+        out.append("")
+
+    if fix_now:
+        table("Fix before merging", fix_now)
+    if look:
+        table("Look at these: likely problems to confirm", look)
+    if notes:
+        out.append(f"{len(notes)} low note(s), probably fine. ")
+    if ruled:
+        out.append(f"{len(ruled)} lead(s) ruled out on purpose in `{IGNORE_FILE}`"
+                   + (f", {sum(1 for r in ruled if not r['control'])} without a named control." if any(not r["control"] for r in ruled) else "."))
+    if not findings:
+        out.append("Nothing found by the scanner in what it judged.")
+    out += ["", f"<sub>guardmeerkat {VERSION} read code and config only: no app was run, no key was used. "
+            "Logic bugs need a reading pass (ask your agent: \"is this change safe to ship?\").</sub>"]
+    return "\n".join(out) + "\n"
+
+
+def render(findings, verdict, stack, comparing=False, ruled=(), diff=None) -> str:
     """The report a person reads: what to fix first, what to look at, what is probably fine, and what to do next."""
     import textwrap
     out = [f"guardmeerkat {VERSION}: {verdict}   (stack: {', '.join(stack) or 'unknown'})"]
+    if diff is not None:
+        out.append(f"Diff mode: judged only the {diff['files']} file(s) changed since {diff['base']}; findings elsewhere are not shown.")
     fix_now = [f for f in findings if f.confidence == "confirmed" and SEV_ORDER[f.severity] >= 2]
     look = [f for f in findings if f not in fix_now and SEV_ORDER[f.severity] >= 1]
     notes = [f for f in findings if SEV_ORDER[f.severity] == 0]
@@ -1093,6 +1193,15 @@ def render(findings, verdict, stack, comparing=False) -> str:
         out.append(f"\nProbably fine, listed so you can say so on purpose ({len(notes)})")
         for f in notes:
             out.append(f"   · {f.title}   {f.file}:{f.line}")
+    if ruled:
+        out.append(f"\nRuled out on purpose, with the reason recorded in {IGNORE_FILE} ({len(ruled)})")
+        for r in ruled:
+            out.append(f"   · {r['title']}   {r['file']}:{r['line']}  [{r['rule']} · #{r['fingerprint']}]")
+            if r["control"]:
+                out.append(wrap("Safe because:", r["reason"]))
+            else:
+                out.append(wrap("No named control:", (r["reason"] or "no reason given") +
+                                ". Name the file:line that makes it safe, or take it out of the ignore file so it is judged again."))
     if not findings:
         out.append("\nNothing found by the scanner. It reads code and config only: logic bugs (one user reading another's data)\n"
                    "and your live app are not covered. Ask your agent for the full check, or run liveprobe.py on your own URL.")
@@ -1147,23 +1256,47 @@ def main(argv=None) -> int:
     ap.add_argument("--baseline", help="a report saved earlier with --json; shows what was fixed, what is left and what is new")
     ap.add_argument("--html", dest="html_out", help="write a one-page report to keep or share")
     ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--diff", metavar="BASE", help="judge only files changed since BASE (a branch, tag or commit), as in a pull request")
+    ap.add_argument("--markdown", dest="markdown_out", help="write a short Markdown report for a pull request comment")
+    ap.add_argument("--rule-out", metavar="FINGERPRINT", help="record a lead as safe on purpose (needs --because)")
+    ap.add_argument("--because", metavar="REASON", help='why it is safe, naming the control as file:line, e.g. "middleware.ts:14 requireUser() runs first"')
     a = ap.parse_args(argv)
     root = os.path.abspath(a.path)
     if not os.path.isdir(root):
         print(f"not a directory: {root}", file=sys.stderr)
         return 2
+    if bool(a.rule_out) != bool(a.because):
+        print("--rule-out and --because go together", file=sys.stderr)
+        return 2
     findings, project = scan(root)
     if a.history and project.get("git"):
         findings += scan_history(root)
         findings.sort(key=lambda f: (-SEV_ORDER[f.severity], f.confidence != "confirmed", f.file, f.line))
+    if a.rule_out:
+        err = rule_out(root, a.rule_out, a.because, findings)
+        if err:
+            print(err, file=sys.stderr)
+            return 2
+    diff = None
+    if a.diff:
+        changed = changed_files(root, a.diff)
+        if changed is None:
+            print(f"--diff: cannot compare with {a.diff!r} (not a git checkout, or the commit is missing: fetch-depth 0?)", file=sys.stderr)
+            return 2
+        diff = {"base": a.diff, "files": len(changed)}
+        findings = [f for f in findings if f.file in changed]
     ignored = load_ignore(root)
+    ruled = [dict(asdict(f), reason=ignored[f.fingerprint], control=named_control(root, ignored[f.fingerprint]))
+             for f in findings if f.fingerprint in ignored]
     findings = [f for f in findings if f.fingerprint not in ignored and SEV_ORDER[f.severity] >= SEV_ORDER[a.min_severity]]
     nogo = any(f.confidence == "confirmed" and SEV_ORDER[f.severity] >= 2 for f in findings)
     # low-severity notes alone do not hold up a launch; they are still listed
     verdict = "NO-GO" if nogo else ("CHECK" if any(SEV_ORDER[f.severity] >= 1 for f in findings) else "GO")
     report = {"tool": "guardmeerkat", "version": VERSION, "verdict": verdict, "stack": {k: v for k, v in project.items() if v},
               "counts": {s: sum(1 for f in findings if f.severity == s) for s in SEV_ORDER},
-              "findings": [asdict(f) for f in findings]}
+              "findings": [asdict(f) for f in findings], "ruled_out": ruled}
+    if diff is not None:
+        report["diff"] = diff
     compare = None
     if a.baseline:
         try:
@@ -1188,8 +1321,11 @@ def main(argv=None) -> int:
     if a.sarif_out:
         with open(a.sarif_out, "w", encoding="utf-8") as fh:
             json.dump(to_sarif(findings), fh, indent=2)
+    if a.markdown_out:
+        with open(a.markdown_out, "w", encoding="utf-8") as fh:
+            fh.write(to_markdown(findings, verdict, report["stack"], ruled, diff))
     if not a.quiet:
-        print(render(findings, verdict, report["stack"], bool(compare)))
+        print(render(findings, verdict, report["stack"], bool(compare), ruled, diff))
     if compare and not a.quiet:
         print(f"\nBefore: {compare['before_verdict']}  ->  After: {verdict}")
         print(f"  fixed {len(compare['fixed'])}, remaining {len(compare['remaining'])}, new {len(compare['new'])}")

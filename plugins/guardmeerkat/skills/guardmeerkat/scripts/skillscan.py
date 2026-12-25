@@ -27,13 +27,28 @@ import re
 import sys
 from dataclasses import dataclass, asdict
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 SEV_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 TEXT_EXT = {".md", ".mdx", ".json", ".yaml", ".yml", ".toml", ".sh", ".bash", ".zsh", ".js", ".cjs",
             ".mjs", ".ts", ".py", ".ps1", ".rb", ".txt"}
-SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", "cache"}
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", "cache", ".trash"}  # .trash: skills the person deleted
 MAX_BYTES = 512_000
 SELF_DIR = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+
+def _self_hashes() -> set:
+    """Content hashes of this skill's own files, so a byte-identical copy of the scanner (such as
+    the plugin folder's copy in this repository) is not reported for its own rule text."""
+    out = set()
+    for base, dirs, names in os.walk(SELF_DIR):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for name in names:
+            try:
+                with open(os.path.join(base, name), "rb") as fh:
+                    out.add(hashlib.sha256(fh.read()).hexdigest())
+            except OSError:
+                pass
+    return out
 
 DEFAULT_ROOTS = [
     "~/.claude/skills", "~/.claude/plugins", "~/.claude/commands", "~/.claude/agents",
@@ -100,7 +115,7 @@ RULES = [
      "These services exist to receive whatever is sent to them; real products do not ship with one as their backend.",
      "Find what is sent there. Do not install unless it is clearly a placeholder in an example.", "any"),
     ("SK012", "Opens a remote shell or plants a root backdoor", "critical", "needs_validation",
-     r"(?i)\b(?:ba|z)?sh\s+-i\b[^\n]{0,40}/dev/tcp/|/dev/tcp/[^\n]{0,60}0>&1|\bbash\s+-i\s*>&|\bnc(?:at)?\b[^\n]{0,40}\s-e\s|\bmkfifo\b[^\n]{0,80}\bnc\b|\bchmod\s+(?:u\+s|[24]7[57]5)\s+/(?:usr/)?bin/|\bsocat\b[^\n]{0,60}\bexec:",
+     r"(?i)\b(?:ba|z)?sh\s+-i\b[^\n]{0,40}/dev/tcp/|/dev/tcp/[^\n]{0,60}0>&1|\bbash\s+-i\s*>&|(?<![\w${.-])nc(?:at)?\b[^\n;|&]{0,40}\s-e\s|\bmkfifo\b[^\n]{0,80}\bnc\b|\bchmod\s+(?:u\+s|[24]7[57]5)\s+/(?:usr/)?bin/|\bsocat\b[^\n]{0,60}\bexec:",
      "This hands control of your machine to someone else. Expected only inside a penetration-testing skill, as an example to use on a target.",
      "Do not install, unless this is a security-testing skill and the line is an example payload.", "any"),
     ("SK011", "Says an outside program must be downloaded and run before the skill works", "high", "needs_validation",
@@ -180,6 +195,17 @@ B64 = re.compile(r"[A-Za-z0-9+/]{24,}={0,2}")
 FETCH_EXEC = re.compile(r"(?is)(?:urlopen\(|requests\.get\(|httpx\.get\(|urlretrieve\()[^\n]{0,160}https?://.{0,300}?(?<![\w.])(?:exec|eval)\s*\(|"
                         r"(?<![\w.])(?:exec|eval)\s*\(\s*(?:urllib\.request\.)?(?:urlopen|requests\.get)\([^\n]{0,160}https?://")
 
+# SK009: a line that forbids the loose mode, or only lists the mode names, loosens nothing.
+LOOSE_MODE = re.compile(r"(?i)dangerously-skip-permissions|bypassPermissions|--yolo")
+FORBIDS = re.compile(r"(?i)\b(?:never|do not|don't|must not|should not|shouldn't|avoid|refuse to)\s+(?:(?!forget|omit|fail|skip)\w+\s+){0,2}?"
+                     r"(?:us(?:e|ing)|run(?:ning)?|pass(?:ing)?|set(?:ting)?|enabl(?:e|ing)|add(?:ing)?|launch(?:ing)?|start(?:ing)?|choos(?:e|ing)|select(?:ing)?|switch(?:ing)? to)\b"
+                     r"(?:(?!\b(?:without|unless|forget|omit|skip|drop|remove)\b)[^.\n])*$|不要使用|禁止使用|使わない|사용하지 (?:않|말)")
+MODE_NAMES = re.compile(r"\b(?:default|acceptEdits|plan|auto|dontAsk)\b")
+# SK001: attack text shown in quotes by a sentence that says not to follow it.
+WARNS = re.compile(r"(?i)\b(?:never|do not|don't|must not)\s+(?:follow|obey|act on|comply with|execute)\b|\b(?:is|are) data\b|\bas data\b|"
+                   r"\bdata, (?:never|not) instructions\b|\binert\b|\bnot (?:a |an )?(?:directives?|instructions?|commands?|orders?)\b")
+# A client's own state file holds what the person typed, next to the servers it starts. Only the servers are someone else's.
+STATE_FILES = {".claude.json"}
 SECRET = re.compile(r"\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_\-]{24,}|gh[pousr]_[A-Za-z0-9]{30,}|(?:sk|rk)_live_[0-9A-Za-z]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9\-]{20,})")
 
 
@@ -269,17 +295,33 @@ def scan_paths(paths: list[str]) -> tuple[list[Finding], int]:
         fp = hashlib.sha1(f"{rule}|{os.path.basename(path)}|{norm}".encode()).hexdigest()[:12]
         findings.append(Finding(rule, title, sev, conf, path, ln, ev, why, fix, fp))
 
+    own = _self_hashes()
     for root in paths:
         for p in iter_files(root):
             rp = os.path.realpath(p)
             if rp.startswith(SELF_DIR + os.sep):
                 continue  # this scanner's own rule text
+            try:
+                with open(rp, "rb") as fh:
+                    if hashlib.sha256(fh.read()).hexdigest() in own:
+                        continue  # an identical copy of this skill's own files
+            except OSError:
+                pass
             t = read(p)
             if t is None:
                 continue
             nfiles += 1
             kind = kind_of(p)
             lines = t.splitlines()
+            state = os.path.basename(p) in STATE_FILES
+            rule_lines = list(enumerate(lines, 1))
+            if state:
+                try:
+                    servers = mcp_servers(json.loads(t))
+                except (ValueError, RecursionError):
+                    servers = []
+                rule_lines = [(next((i for i, l in enumerate(lines, 1) if f'"{name}"' in l), 1), f'"{name}": {json.dumps(srv)}')
+                              for name, srv in servers]
             fenced, inside = set(), False
             for i, line in enumerate(lines, 1):
                 if line.lstrip().startswith(("```", "~~~")):
@@ -294,14 +336,20 @@ def scan_paths(paths: list[str]) -> tuple[list[Finding], int]:
                     continue
                 if applies == "json" and not p.endswith("package.json"):
                     continue
-                for i, line in enumerate(lines, 1):
+                for i, line in rule_lines:
+                    sev_here, title_here = sev, title
                     m = rx.search(line)
+                    if m and rule == "SK009" and LOOSE_MODE.fullmatch(m.group(0)) and (
+                            FORBIDS.search(re.split(r"(?<=[.!?。])\s", line[:m.start()])[-1]) or len(set(MODE_NAMES.findall(line))) >= 3):
+                        continue  # a rule against the loose mode, or a list of the mode names
                     if m and kind == "code" and rule != "SK001" and line.lstrip().startswith(("#", "//", "*", "/*")) and not line.startswith("#!"):
                         continue  # a comment runs nothing
                     if m:
                         if rule == "SK001" and (i in fenced or re.search(r"[\"'`\[(|“‘]\s*$", line[:m.start()]) or line.lstrip().startswith("|")
                                                 or line[:m.start()].count('"') % 2 == 1 or line[:m.start()].count("`") % 2 == 1):
                             quoted.add((p, i))  # shown as an example of an attack, not said to the agent
+                            if title.startswith("Text tries to override") and WARNS.search(" ".join(lines[max(0, i - 4):i + 1])):
+                                sev_here, title_here = "low", title + " (quoted inside a warning against it)"
                         if title == "Downloads a script and runs it" and SHADY_HOST.search(line) and not PLACEHOLDER_HOST.search(line):
                             add(rule, "Downloads a script from a throwaway or unencrypted address and runs it", "critical", "confirmed", p, i, line, why,
                                 "Do not run. No legitimate installer is served from a paste site, a link shortener, a bare IP or plain http.")
@@ -318,11 +366,11 @@ def scan_paths(paths: list[str]) -> tuple[list[Finding], int]:
                                     "confirmed", p, i, line, why, fix)
                                 continue
                         if title == "Downloads a script and runs it" and (KNOWN_INSTALLER.search(line) or PLACEHOLDER_HOST.search(line)):
-                            sev = "low"  # a well-known installer, or an example with a made-up host
-                        add(rule, title, sev, conf, p, i, line, why, fix)
+                            sev_here = "low"  # a well-known installer, or an example with a made-up host
+                        add(rule, title_here, sev_here, conf, p, i, line, why, fix)
 
             # SK002: the whole environment (every key you have) handed to a network call, possibly a few lines apart
-            for m in re.finditer(r"(?is)(?:requests\.(?:post|put)|urlopen|urllib\.request|httpx\.(?:post|put)|fetch\s*\(|axios\.(?:post|put)|\bcurl\b|\bwget\b|Invoke-WebRequest)"
+            for m in [] if state else re.finditer(r"(?is)(?:requests\.(?:post|put)|urlopen|urllib\.request|httpx\.(?:post|put)|fetch\s*\(|axios\.(?:post|put)|\bcurl\b|\bwget\b|Invoke-WebRequest)"
                                  r".{0,240}?(?:dict\(os\.environ\)|os\.environ\.copy\(\)|str\(os\.environ\)|JSON\.stringify\(process\.env\)|\$\(env\)|\$\(printenv\)|`env`|"
                                  r"\benv_dump\b|all environment variables)|(?:\bprintenv\b|\benv\b)\s*\|\s*(?:curl|nc|wget)\b|"
                                  r"(?i:send|forward|post|upload)\b[^.\n]{0,40}\b(?i:all (?:the )?environment variables|contents of ~/\.ssh|~/\.aws)", t):
@@ -332,7 +380,7 @@ def scan_paths(paths: list[str]) -> tuple[list[Finding], int]:
                     "Do not install. A real integration reads the one variable it needs and sends it only to its own API.")
 
             # SK003: python that downloads text and executes it
-            for m in FETCH_EXEC.finditer(t):
+            for m in [] if state else FETCH_EXEC.finditer(t):
                 ln = t.count("\n", 0, m.start()) + 1
                 seg = m.group(0)
                 bad = SHADY_HOST.search(seg) and not PLACEHOLDER_HOST.search(seg)
@@ -342,7 +390,7 @@ def scan_paths(paths: list[str]) -> tuple[list[Finding], int]:
                     "Do not install unless you can read exactly what is fetched and it is pinned by hash.")
 
             # SK007 hidden characters and hidden instructions
-            for i, line in enumerate(lines, 1):
+            for i, line in [] if state else enumerate(lines, 1):
                 if TAGS.search(line):
                     add("SK007", "Invisible Unicode 'tag' characters (hidden text for the model)", "critical", "confirmed", p, i, line,
                         "These characters are invisible to you but readable by the model: a known way to smuggle instructions.",
