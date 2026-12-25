@@ -42,7 +42,34 @@ GROUND_RULES = """Ground rules:
 - No evidence, no finding. Confirm a lead with the file, the line and one sentence from "an attacker
   does X" to "the attacker gets Y". Rule a lead out only by naming the control that makes it safe,
   as file:line ("safe because requireUser() at middleware.ts:14 runs first"). If you can do
-  neither, it stays open: list it under "Still open", never under "Checked and fine"."""
+  neither, it stays open: list it under "Still open", never under "Checked and fine".
+- A protection the code does not have is a finding, and its absence is the evidence: no limit on
+  login attempts, no security headers, a cookie without its flags, a package version you know has
+  published flaws. Report it under "Fix soon". "A proxy might do it" does not make it open or fine,
+  and "it would only matter if ..." lowers how urgent it is, not whether you report it. The same goes
+  for text pasted into a query, a command or a page that another step happens to stop today."""
+
+READ_ALL = """Read the project yourself before you run any tool: every source file, the database schema and
+seed, the configuration, the package list, and the Docker, proxy, CI and cloud files. If it is too
+large to read whole, read every server file, every rule and every config file, and say under
+"Not checked" what you left out. Note every security problem you see, of any kind."""
+
+SWEEP = """Before you answer, go through this list once more and look at the code again for each line you have
+nothing on. It is a reminder, not a limit: report what is on no list too.
+- Sign-in: attempt limits, password rules and hashing, tokens that can be guessed, forged, reused or
+  never end, logout and password change that leave sessions alive, second factor skipped, replies or
+  timing that show who has an account, default and seeded accounts, what a readable token carries.
+- Access: every id, every role check, every list, search, export and file, and the same data by another
+  route, a socket or a queue; fields a user may set but should not.
+- Input: SQL and NoSQL, shell, templates, HTML, spreadsheet cells, YAML and object loading, merging
+  of objects, file names and paths, uploads, addresses the server fetches, redirects.
+- Money and state: amounts, quantities below zero or without a ceiling, steps skipped or repeated, replayed events,
+  two requests at once, limits that never apply.
+- Secrets and settings: keys in the browser, in code, logs, replies or images; fallback secrets; debug
+  pages and error details; CORS, headers, cookie flags, certificate checks; open ports, buckets, roles.
+- Traces: failed sign-ins and admin actions nobody records, user text that can forge a log line.
+- Packages: versions you know have published flaws (say it is from memory).
+Two holes with different fixes are two findings, even in the same file."""
 
 QUESTIONS = """Read every door the review map lists (routes, server actions, edge functions, database
 functions, AI tools) top to bottom, and ask:
@@ -68,12 +95,15 @@ REPORT = """Answer in exactly this shape, short and in plain language:
    What can happen: <attacker does X, gets Y>
    Fix: <one or two lines>
 
-**Fix soon (N)**  (same shape)
+**Fix soon (N)**  (one line each)
+1. **<plain title>** · `path/file:line` · <what can happen> · Fix: <a few words>
+
 **Still open (N)**: <leads you could neither confirm nor rule out, and what would settle each>
 **Checked and fine**: <what you checked, and each lead you ruled out with the control's file:line>
 **Not checked**: <what this does not cover: the live app, dependencies, anything you skipped>
 
-Mark what you found by reading (not the scanner) with "agent review" in place of a rule id.
+Most urgent first in both lists. Mark what you found by reading (not the scanner) with "agent review"
+in place of a rule id.
 Any confirmed critical or high problem means NO-GO."""
 
 
@@ -93,9 +123,12 @@ def prompt(task: str, path: str, base: str, lang: str, cmd: dict[str, str], scra
 {GROUND_RULES}
 
 Steps:
-1. Run `{cmd['scan']} "{path}"` and `{cmd['map']} "{path}"`.
-2. Verify every lead the scan reports, as the ground rules say.
+1. {READ_ALL}
+2. Run `{cmd['scan']} "{path}"` and `{cmd['map']} "{path}"`. They find shapes and list places: use them to
+   catch what you missed, not to decide what to look at. Verify every lead the scan reports, as the
+   ground rules say.
 3. {QUESTIONS}
+4. {SWEEP}
 
 {REPORT}"""
     elif task == "pr":
