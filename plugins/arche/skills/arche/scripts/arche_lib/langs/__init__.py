@@ -8,7 +8,7 @@ LANG_BY_EXT = {
     ".py": "python",
     ".ts": "typescript", ".tsx": "typescript", ".mts": "typescript", ".cts": "typescript",
     ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
-    ".dart": "dart", ".go": "go",
+    ".dart": "dart", ".go": "go", ".rs": "rust",
     ".java": "java", ".kt": "kotlin", ".kts": "kotlin",
     ".sql": "sql", ".hql": "sql",
     ".jsonnet": "jsonnet", ".libsonnet": "jsonnet",

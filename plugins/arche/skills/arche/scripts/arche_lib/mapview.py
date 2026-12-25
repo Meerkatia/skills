@@ -3,6 +3,8 @@ import json
 from html import escape
 from string import Template
 
+from .columnmap import column_block
+from . import __version__
 from .report import _csp
 
 _TEXT = {
@@ -28,10 +30,47 @@ _TEXT = {
     "nohits": ("No matches.", "일치하는 항목이 없습니다."), "listhint": ("Every part and file as plain text.", "모든 부품과 파일을 글로 나열합니다."),
     "screens": ("Screens", "화면"), "changes": ("Changes", "변경"), "findings": ("Audit", "감사"),
     "edit": ("Open in editor", "편집기에서 열기"), "zoomin": ("Zoom in", "확대"), "zoomout": ("Zoom out", "축소"), "fit": ("Fit", "맞춤"),
+    "x_button": ("Export", "내보내기"), "x_title": ("Save this view as an image", "지금 화면을 이미지로 저장"),
+    "x_svg": ("Save as SVG", "SVG로 저장"), "x_png": ("Save as PNG", "PNG로 저장"), "x_copy": ("Copy as PNG", "PNG로 복사"),
+    "x_card": ("Share card (1200×630)", "공유 카드 (1200×630)"),
+    "x_cardhint": ("This view with the project's name and counts, sized for link previews and posts",
+                   "지금 화면에 프로젝트 이름과 숫자를 더한 이미지. 링크 미리보기·게시물 크기"),
+    "c_parts": ("parts", "부품"), "c_files": ("files read", "읽은 파일"), "c_columns": ("columns traced", "추적한 컬럼"),
+    "c_routes": ("endpoints", "엔드포인트"), "c_links": ("links the scan resolved", "스캔이 확인한 연결"), "c_top": ("Top level", "전체 지도"),
+    "x_saved": ("Saved {f}", "{f} 저장함"), "x_copied": ("Copied the image", "이미지를 복사했습니다"),
+    "x_nocopy": ("This browser can't copy images here. Save as PNG instead.", "이 브라우저에서는 이미지 복사가 안 됩니다. PNG로 저장해 주세요."),
+    "x_failed": ("This browser couldn't make the PNG. Save as SVG instead.", "이 브라우저에서 PNG를 만들지 못했습니다. SVG로 저장해 주세요."),
     "findingshint": ("Review candidates, not confirmed defects. Open the cited line before changing anything.",
                      "확정된 결함이 아니라 검토 후보입니다. 수정 전에 인용된 줄을 열어 확인하세요."),
     "changeshint": ("Files changed in the compared Git range, grouped by part.", "비교한 Git 범위에서 바뀐 파일을 부품별로 묶었습니다."),
     "nopart": ("No part", "부품 없음"),
+    "st_added": ("added", "추가"), "st_modified": ("modified", "수정"), "st_deleted": ("deleted", "삭제"), "st_renamed": ("renamed", "이름 변경"),
+    "facts": ("Scan summary", "스캔 요약"),
+    "factsnote": ("Counted by the scan, not written by anyone. A summary in map.json takes its place.",
+                  "스캔이 센 숫자이고 누가 쓴 설명이 아닙니다. map.json에 요약을 쓰면 그것이 대신 보입니다."),
+    "f_routes": ("endpoints {n}", "엔드포인트 {n}"), "f_writes": ("tables written {n}", "만드는 테이블 {n}"),
+    "f_reads": ("outside tables read {n}", "읽는 바깥 테이블 {n}"), "f_tests": ("test files {n}", "테스트 파일 {n}"),
+    "usedby_n": ("used by {n}", "쓰이는 곳 {n}"), "tables_n": ("{n} tables", "테이블 {n}개"), "table_1": ("1 table", "테이블 1개"),
+    "topics_n": ("{n} topics", "토픽 {n}개"), "topic_1": ("1 topic", "토픽 1개"),
+    "k_import": ("imports {x}", "import {x}"), "k_read": ("reads {x}", "{x} 읽음"), "k_reference": ("refs {x}", "참조 {x}"),
+    "k_http": ("HTTP {x}", "HTTP {x}"), "k_package": ("package", "패키지"), "k_cited": ("cited", "인용"),
+    "p_cols": ("{n} columns", "컬럼 {n}"), "p_col1": ("1 column", "컬럼 1"), "p_verified": ("verified", "확인됨"), "p_inferred": ("inferred", "추론"),
+    "p_cut": ("stopped at the walk limit", "걸음 한도에서 멈춤"),
+    "p_down": ("Where it goes", "하류"), "p_up": ("Where it comes from", "상류"),
+    "p_reach": ("Columns it reaches", "닿는 컬럼"), "p_from": ("Columns it comes from", "오는 컬럼"),
+    "p_used": ("Tables that filter, join or group on it", "조건·조인·묶음으로 쓰는 테이블"),
+    "p_outside": ("Tables outside the scan", "스캔 밖 테이블"),
+    "p_none": ("No other column is computed from this one.", "이 컬럼으로 계산되는 다른 컬럼이 없습니다."),
+    "p_noneup": ("The scan found no column this one is computed from.", "이 컬럼을 계산하는 원천 컬럼을 찾지 못했습니다."),
+    "p_note": ("Read from the SQL without running it. Open inferred steps before relying on them.",
+               "SQL을 실행하지 않고 읽은 결과입니다. 추론 단계는 열어서 확인하세요."),
+    "p_off": ("Leave the column path", "경로 끄기"), "p_column": ("Column", "컬럼"),
+    "p_pr": ("Columns this change touches ({n})", "이 변경이 바꾼 컬럼 {n}개"),
+    "p_hint": ("Search a column to light its path on the map.", "컬럼을 검색하면 지도 위에 그 컬럼의 경로가 켜집니다."),
+    "p_toolarge": ("The column graph has {n} edges, too many to embed; the report lists the columns.",
+                   "컬럼 간선이 {n}개라 지도에 넣지 않았습니다. 컬럼은 리포트에 있습니다."),
+    "p_direction": ("Arrows run the way the value flows.", "화살표는 값이 흐르는 방향입니다."),
+    "direction": ("Arrows run from the file that uses to the file it uses.", "화살표는 쓰는 쪽에서 쓰이는 쪽으로 향합니다."),
     "rule_unused-private-symbol": ("Unused private symbol", "쓰이지 않는 비공개 심볼"),
     "rule_unused-internal-export": ("Unused internal export", "쓰이지 않는 내부 export"),
     "rule_duplicate-block": ("Identical function bodies", "본문이 같은 함수"),
@@ -40,7 +79,93 @@ _TEXT = {
     "rule_unused-nonpublic-type": ("Unused non-public type", "쓰이지 않는 비공개 타입"),
     "kind_ui": ("screen", "화면"), "kind_service": ("service", "서비스"), "kind_worker": ("worker", "워커"), "kind_library": ("library", "라이브러리"),
     "kind_data": ("data", "데이터"), "kind_test": ("test", "테스트"), "kind_script": ("script", "스크립트"), "kind_config": ("config", "설정"),
-    "kind_external": ("external", "외부"),
+    "kind_external": ("external", "외부"), "kind_loose": ("in no part", "부품 밖"),
+    "rootfiles": ("Root files", "루트 파일"), "otherfolders": ("Other folders", "기타 폴더"),
+    "scanned": ("Read {n} files", "파일 {n}개를 읽었습니다"),
+    "r_impact": ("What it affects", "영향 받는 곳"), "r_deps": ("What it relies on", "기대는 곳"),
+    "r_impacthint": ("Files that use this, directly or through other files: what to check when it changes.",
+                     "이걸 직접 또는 다른 파일을 거쳐 쓰는 파일입니다. 바꿀 때 확인할 곳입니다."),
+    "r_depshint": ("Files this uses, directly or through other files: what it needs to work.",
+                   "이게 직접 또는 다른 파일을 거쳐 쓰는 파일입니다. 이게 돌아가려면 필요한 곳입니다."),
+    "r_noimpact": ("No other file uses this one.", "이걸 쓰는 다른 파일이 없습니다."),
+    "r_nodeps": ("This uses no other scanned file.", "이게 쓰는 다른 파일이 스캔에 없습니다."),
+    "r_files": ("{n} files", "파일 {n}"), "r_seeds": ("{n} files in this part", "이 부품의 파일 {n}개"),
+    "r_parts": ("By part", "부품별"), "r_list": ("Files, nearest first", "가까운 순서의 파일"), "r_hop": ("{n} steps", "{n}단계"),
+    "r_note": ("Found from static imports, file references and table reads, not from running the code. Inferred steps are listed but not followed further; the PR comment counts the same way.",
+               "코드를 실행하지 않고 정적 import, 파일 참조, 테이블 읽기로 찾은 후보입니다. 추론으로 닿은 파일은 목록에만 넣고 그 너머로는 따라가지 않으며, PR 코멘트도 같은 방식으로 셉니다."),
+    "r_off": ("Leave this path", "경로 끄기"),
+    "r_pr": ("This change", "이 변경"), "r_prseeds": ("{n} changed files", "바뀐 파일 {n}개"),
+    "hotspots": ("Hotspots", "핫스팟"),
+    "hotspotshint": ("Code files where complexity meets coupling or frequent change. Places to look first, not defects. Copy a fix task into an agent.",
+                     "복잡도와 결합도, 또는 잦은 변경이 겹치는 코드 파일입니다. 결함이 아니라 먼저 볼 곳이며, 수정 작업을 복사해 에이전트에 붙여 넣을 수 있습니다."),
+    "h_rank": ("Hotspot #{n}", "핫스팟 #{n}"), "h_count": ("{n} hotspots", "핫스팟 {n}"),
+    "h_branches": ("{n} branch points", "분기 {n}개"), "h_coupling": ("{n} importers · {m} imports", "import 받음 {n} · import 함 {m}"),
+    "h_churn": ("changed in {n} of the last {m} commits", "최근 커밋 {m}개 중 {n}개에서 바뀜"), "h_cycle": ("in an import cycle", "import 순환 안"),
+    "h_funcs": ("Most complex functions", "가장 복잡한 함수"), "h_fn": ("line {l}, {n}", "{l}줄, 분기 {n}"), "h_copies": ("Same content", "내용이 같은 파일"),
+    "h_task": ("Fix task", "수정 작업"), "h_copy": ("Copy fix task", "수정 작업 복사"), "h_copied": ("Copied", "복사됨"),
+    "h_button": ("{n} hotspots to look at first", "먼저 볼 핫스팟 {n}곳"),
+    "h_count_1": ("1 hotspot", "핫스팟 1"), "h_button_1": ("1 hotspot to look at first", "먼저 볼 핫스팟 1곳"),
+    "r_files_1": ("1 file", "파일 1"), "r_seeds_1": ("1 file in this part", "이 부품의 파일 1개"), "r_hop_1": ("1 step", "1단계"),
+    "r_prseeds_1": ("1 changed file", "바뀐 파일 1개"), "r_prbutton_1": ("What this change affects (1 file)", "이 변경이 영향 주는 곳 (바뀐 파일 1)"),
+    "r_prbutton": ("What this change affects ({n} files)", "이 변경이 영향 주는 곳 (바뀐 파일 {n})"),
+    "tables": ("Data flow", "데이터 흐름"),
+    "tf_src": ("Sources", "원천"), "tf_srchint": ("where data comes in", "들어오는 데이터"),
+    "tf_mid": ("Transforms", "가공"), "tf_midhint": ("where it changes", "바뀌는 곳"),
+    "tf_out": ("Results", "결과"), "tf_outhint": ("tables nothing here reads", "더 읽는 곳이 없는 테이블"),
+    "tf_join": ("join", "조인"), "tf_aggregate": ("aggregate", "집계"), "tf_filter": ("filter", "필터"), "tf_window": ("window", "누적·순위"),
+    "tf_rename": ("rename", "이름 바꿈"), "tf_select": ("select", "열 고름"), "tf_seed": ("CSV seed", "CSV 시드"), "tf_outside": ("outside table", "바깥 테이블"),
+    "tf_stream": ("stream", "스트림"), "tf_topic": ("Kafka topic", "Kafka 토픽"), "tf_dag": ("DAG", "DAG"),
+    "tf_k_topic": ("Kafka topic", "Kafka 토픽"), "tf_topicoutside": ("written outside the repository", "저장소 밖에서 씀"),
+    "tf_topicnote": ("No scanned file writes to this topic.", "스캔한 파일 중 이 토픽에 쓰는 파일이 없습니다."),
+    "tf_dags": ("Airflow DAGs", "Airflow DAG"), "tf_makes": ("makes {n}", "테이블 {n}"), "tf_makes_1": ("makes 1", "테이블 1"),
+    "tf_noscript": ("no file here", "실행 파일 없음"), "tf_noschedule": ("no schedule written", "스케줄 없음"),
+    "tf_dsrc": ("Starts", "시작"), "tf_dmid": ("Then", "중간"), "tf_dout": ("Ends", "마지막"),
+    "tf_dlede": ("{n} tasks, top to bottom in the order they run · {s}", "태스크 {n}개, 실행되는 순서대로 위에서 아래로 · {s}"),
+    "tf_tasks": ("{n} tasks", "태스크 {n}개"), "tf_tasks_1": ("1 task", "태스크 1개"),
+    "tf_daghint": ("Select a task to see the file it runs, the tables it makes, and what comes before and after it.",
+                   "태스크를 누르면 실행하는 파일, 만드는 테이블, 앞뒤 태스크가 나옵니다."),
+    "tf_dagnote": ("Read from the DAG file without running Airflow. A task made at run time is not here.",
+                   "Airflow를 돌리지 않고 DAG 파일에서 읽었습니다. 실행할 때 만들어지는 태스크는 없습니다."),
+    "tf_dagmakes": ("Tables it makes", "만드는 테이블"), "tf_runs": ("Files it runs", "실행하는 파일"),
+    "tf_before": ("Before it", "앞 태스크"), "tf_after": ("After it", "다음 태스크"), "tf_by": ("Run by", "이걸 만드는 태스크"),
+    "tf_writes": ("writes", "쓰기"), "tf_doescode": ("What this code does", "이 코드가 하는 일"),
+    "tf_unread": ("SQL not read", "SQL 못 읽음"),
+    "tf_k_model": ("table a file here writes", "여기 파일이 만드는 테이블"), "tf_k_seed": ("CSV file in the repository", "저장소 안 CSV 파일"),
+    "tf_k_outside": ("table no scanned file writes", "스캔한 파일이 만들지 않는 테이블"),
+    "tf_rows": ("{n} rows", "{n}행"), "tf_rows_1": ("1 row", "1행"), "tf_cols": ("{n} columns", "열 {n}"), "tf_cols_1": ("1 column", "열 1"),
+    "tf_tests": ("{n} tests", "검사 {n}"), "tf_tests_1": ("1 test", "검사 1"),
+    "tf_csv": ("counted from the file", "파일에서 셈"), "tf_outsidehint": ("comes from outside the repository", "저장소 밖에서 옴"),
+    "tf_srcgroup": ("{n} source tables", "원천 테이블 {n}개"), "tf_srcgroup_1": ("1 source table", "원천 테이블 1개"),
+    "tf_srcgrouphint": ("Too many for one row, so only their names. Select one to light its path.", "한 줄에 다 들어가지 않아 이름만 모았습니다. 누르면 그 경로가 켜집니다."),
+    "tf_lede": ("{s} → {r} · {n} tables, top to bottom the way the data flows", "{s} → {r} · 테이블 {n}개, 데이터가 흐르는 대로 위에서 아래로"),
+    "tf_srcs": ("{n} sources", "원천 {n}개"), "tf_srcs_1": ("1 source", "원천 1개"), "tf_outs": ("{n} results", "결과 {n}개"), "tf_outs_1": ("1 result", "결과 1개"),
+    "tf_focus": ("Result table", "결과 테이블"), "tf_all": ("All tables ({n})", "모든 테이블 ({n})"), "tf_upto": ("{x} and what it is made from ({n})", "{x} 까지 ({n})"),
+    "tf_hint": ("Tables the SQL files write, from where data comes in to the tables nothing else reads. Select a card to light where its data comes from and where it goes.",
+                "SQL 파일이 만드는 테이블을 원천에서 결과까지 늘어놓았습니다. 카드를 누르면 그 데이터가 어디서 와서 어디로 가는지 켜집니다."),
+    "tf_note": ("Read from the SQL without running it. Join, aggregate and filter come from the lines cited; row counts only for CSV files in the repository.",
+                "SQL을 실행하지 않고 읽은 결과입니다. 조인·집계·필터는 인용한 줄에서 읽었고, 행 수는 저장소 안 CSV 파일만 셉니다."),
+    "tf_results": ("Result tables", "결과 테이블"), "tf_does": ("What its SQL does", "이 SQL이 하는 일"),
+    "tf_reads": ("Reads", "읽는 테이블"), "tf_readby": ("Read by", "이걸 읽는 테이블"),
+    "tf_merged": ("Step folded into this card", "이 카드에 합친 앞 단계"),
+    "tf_mergedhint": ("{x} reads nothing else here and feeds only this table, so the two share a card.", "{x}는 다른 테이블을 읽지 않고 이 테이블에만 들어가서 한 카드로 합쳤습니다."),
+    "tf_outsidenote": ("No scanned file writes this table.", "스캔한 파일 중 이 테이블을 만드는 파일이 없습니다."),
+    "tf_p_partial": ("SQL partly read", "SQL 일부만 읽음"), "tf_p_parse_error": ("SQL not read", "SQL 못 읽음"),
+    "tf_only": ("Only this result and what it is made from", "이 결과까지만 보기"),
+    # Used in place of the labels above when the flow has Kafka topics (map-template.html, `_mixed`).
+    "tf_outhint_mixed": ("tables and topics nothing here reads", "더 읽는 곳이 없는 테이블·토픽"),
+    "tf_srcgroup_mixed": ("{n} sources", "원천 {n}개"), "tf_srcgroup_1_mixed": ("1 source", "원천 1개"),
+    "tf_lede_mixed": ("{s} → {r} · {n} tables and topics, top to bottom the way the data flows", "{s} → {r} · 테이블·토픽 {n}개, 데이터가 흐르는 대로 위에서 아래로"),
+    "tf_all_mixed": ("All tables and topics ({n})", "모든 테이블·토픽 ({n})"), "tf_focus_mixed": ("Result", "결과"), "tf_results_mixed": ("Results", "결과"),
+    "tf_hint_mixed": ("Tables and Kafka topics the code here writes, from where data comes in to the ones nothing else reads. Select a card to light where its data comes from and where it goes.",
+                      "코드가 쓰는 테이블과 Kafka 토픽을 원천에서 결과까지 늘어놓았습니다. 카드를 누르면 그 데이터가 어디서 와서 어디로 가는지 켜집니다."),
+    "tf_note_mixed": ("Read from the SQL, Python and YAML without running them. What a card does comes from the lines cited; a dashed line is a link arche inferred. Row counts only for CSV files in the repository.",
+                      "SQL·Python·YAML을 실행하지 않고 읽은 결과입니다. 카드가 하는 일은 인용한 줄에서 읽었고, 점선은 추정한 연결입니다. 행 수는 저장소 안 CSV 파일만 셉니다."),
+    "tf_reads_mixed": ("Reads", "읽는 데이터"), "tf_readby_mixed": ("Read by", "이걸 읽는 곳"),
+    "tf_button_mixed": ("Data flow of {n} tables and topics", "테이블·토픽 {n}개의 데이터 흐름"), "tf_button_1_mixed": ("Data flow of 1 table", "테이블 1개의 데이터 흐름"),
+    "tf_show": ("Show in the data flow", "데이터 흐름에서 보기"),
+    "tf_button": ("Data flow of {n} tables", "테이블 {n}개의 데이터 흐름"), "tf_button_1": ("Data flow of 1 table", "테이블 1개의 데이터 흐름"),
+    "loosenote": ("Files no part in map.json claims. Add their folders to a part's paths to place them.",
+                  "map.json의 어느 부품에도 들지 않은 파일입니다. 그 폴더를 부품의 paths에 넣으면 자리를 찾습니다."),
 }
 
 
@@ -53,13 +178,23 @@ EDITORS = {
 }
 
 
-def render_map(template, atlas, lang="en", report="report.html", editor=None):
+def render_map(template, atlas, lang="en", report="report.html", editor=None, columns=None, seeds=(), tables=None):
+    """map.html for an atlas; `columns` is this snapshot's columns.json, when the scan read SQL,
+    `seeds` the columns a compared change touches, which the map opens on, and `tables` the table
+    flow (tableflow.table_flow) for the data flow view."""
     pick = 1 if lang == "ko" else 0
-    data = {**atlas, "report": report, "t": {key: pair[pick] for key, pair in _TEXT.items()}}
+    data = {**atlas, "report": report, "arche_version": __version__, "t": {key: pair[pick] for key, pair in _TEXT.items()}}
+    block = column_block(columns, [item["path"] for item in atlas["files"]])
+    if block is not None:
+        data["columns"] = block
+        if seeds:
+            data["column_seeds"] = sorted(seeds)
+    if tables is not None:
+        data["tables"] = tables
     if editor:
         data["editor"] = {"url": EDITORS[editor["name"]], "root": editor["root"].rstrip("/")}
     data["stats"] = {key: value for key, value in atlas["stats"].items() if key != "unassigned"}
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return Template(template).substitute(
-        csp=_csp(template), lang=escape(lang, quote=True), title=escape(atlas["project"]["name"]), data=payload,
+        csp=_csp(template) + "; img-src blob:", lang=escape(lang, quote=True), title=escape(atlas["project"]["name"]), data=payload,
         noscript=escape(("지도를 보려면 JavaScript가 필요합니다. 리포트는 " if pick else "The map needs JavaScript. The report is ") + report))

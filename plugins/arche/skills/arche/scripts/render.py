@@ -12,12 +12,13 @@ import time
 from pathlib import Path
 
 from arche_lib import cli, gitinfo
-from arche_lib.atlas import attach_review, build_atlas, read_descriptions
+from arche_lib.atlas import attach_hotspots, attach_review, build_atlas, read_descriptions
 from arche_lib.audit import build_audit, delta
+from arche_lib.hotspots import CHURN_COMMITS, build_hotspots, fix_task
 from arche_lib.audit_jvm import build_jvm_audit
 from arche_lib.audit_scripts import build_script_audit
 from arche_lib.mapview import EDITORS, render_map
-from arche_lib.i18n import LANGUAGES
+from arche_lib.i18n import LANGUAGES, translator
 from arche_lib.errors import IntegrityError, UsageError
 from arche_lib.gaps import load_gaps
 from arche_lib.sqlcol import SUPPORTED_COLUMNS_VERSIONS
@@ -26,6 +27,7 @@ from arche_lib.paths import is_within
 from arche_lib.report import render_chunks
 from arche_lib.runlog import RUN_FILE, record_step
 from arche_lib.sources import make_reader
+from arche_lib.tableflow import table_flow
 from arche_lib.tour import refresh_tour, validate_tour
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "report-template.html"
@@ -81,6 +83,14 @@ def read_fons(out, graph):
 
 
 COLUMN_SECTIONS = ("columns", "edges", "unresolved", "statements")
+
+
+def _column_seeds(changes):
+    """Columns a compared change adds, redefines or writes from a changed file; removed ones are not in this snapshot."""
+    impact = changes.get("column_impact") if isinstance(changes, dict) else None
+    seeds = impact.get("seeds") if isinstance(impact, dict) else None
+    return {seed["column"] for seed in seeds or () if isinstance(seed, dict) and isinstance(seed.get("column"), str)
+            and seed.get("change") != "removed"}
 
 
 def read_columns(out, graph):
@@ -152,6 +162,11 @@ def main(argv):
         findings = sorted(findings + build_jvm_audit(graph, inventory, make_reader(inventory))
                           + build_script_audit(graph, make_reader(inventory)),
                           key=lambda finding: (finding["rule"], finding["path"], finding["line"]))
+        churn = gitinfo.file_churn(root, commit, CHURN_COMMITS) if commit else None
+        hotspots = build_hotspots(graph, make_reader(inventory), *(churn or (None, None)))
+        tasks = translator(args.lang)
+        for spot in hotspots:
+            spot["task"] = fix_task(spot, tasks, commit)
         finding_delta = None
         if args.base_out is not None:
             base_inventory = read_snapshot(args.base_out / "inventory.json")
@@ -179,19 +194,25 @@ def main(argv):
             atlas = build_atlas(inventory, graph, None, read_descriptions(out), changes, findings, gaps=gaps_doc)
         else:
             atlas = attach_review(atlas, changes, findings)  # the audit runs here, after map.py
+        atlas = attach_hotspots(atlas, hotspots)
         editor = {"name": args.editor, "root": str(root)} if args.editor else None
-        atlas_html = render_map(MAP_TEMPLATE.read_text(encoding="utf-8"), atlas, args.lang, editor=editor)
+        columns = read_columns(out, graph)
+        tables = table_flow(graph, columns, inventory, make_reader(inventory), [item["path"] for item in atlas["files"]])
+        atlas_html = render_map(MAP_TEMPLATE.read_text(encoding="utf-8"), atlas, args.lang, editor=editor,
+                                columns=columns, seeds=_column_seeds(changes), tables=tables)
+        del columns
         gap_states = atlas.get("gaps")
         del atlas  # drawn already; the report needs only the gap states, so it is not held while the report is built
         report = render_chunks(TEMPLATE.read_text(encoding="utf-8"), graph, commits, check, modules=modules, tour=tour, changes=changes, findings=findings, finding_delta=finding_delta, lang=args.lang, profile=profile, fons=fons, columns=lambda: read_columns(out, graph),
                                activity=activity, chart_warnings=chart_warnings,
-                               gaps=({"doc": gaps_doc, "states": gap_states} if gaps_doc else None),
+                               gaps=({"doc": gaps_doc, "states": gap_states} if gaps_doc else None), hotspots=hotspots,
                                **({"lazy_file_limit": float("inf")} if args.full_details else {}))
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise IntegrityError(f"invalid report inputs: {exc!r}") from None
 
     path = out / "report.html"
-    write_json(out / "audit.json", {"schema_version": 1, "repo": graph["repo"], "inventory_sha256": inventory_digest(inventory), "internal_exports": internal_exports, "findings": findings, "delta": finding_delta})
+    write_json(out / "audit.json", {"schema_version": 1, "repo": graph["repo"], "inventory_sha256": inventory_digest(inventory), "internal_exports": internal_exports, "findings": findings, "delta": finding_delta,
+                                       "hotspots": [{key: value for key, value in spot.items() if key != "task"} for spot in hotspots]})
     write_chunks(path, report)
     write_text(out / "map.html", atlas_html)
     step_extra = {"status_after": after, "readonly_check": check}

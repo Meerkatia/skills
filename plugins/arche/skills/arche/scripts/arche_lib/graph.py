@@ -6,7 +6,7 @@ import re
 from collections import defaultdict
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
-from . import SCHEMA_VERSION, column_lineage, dbt, fileref, lineage, pathref
+from . import SCHEMA_VERSION, column_lineage, dataflow, dbt, fileref, lineage, pathref
 from .errors import ParseError
 from .httpmatch import connect, join_path
 from .jsonio import inventory_digest
@@ -57,9 +57,9 @@ def _embedded_sql(analyzed: List[dict], extracted: Dict[str, dict], read_path: R
     return [{"path": path, "lang": "sql"} for path in sorted(texts)], read
 
 
-def _from_python(reads: List[dict], external_tables: List[dict], extracted: Dict[str, dict]):
-    """READS edges and outside tables found in a Python file's SQL, given to that file and the
-    constant's line."""
+def _python_owner(extracted: Dict[str, dict]):
+    """A function that gives an edge or table read found in a Python file's SQL to that file and
+    the constant's line. Items from other files come back unchanged."""
     def place(file_id: Optional[str]):
         """(python file id, constant, constant's line) for a virtual file id, else None."""
         parts = python_sql.split_virtual(file_id[len("file:"):]) if file_id and file_id.startswith("file:") else None
@@ -81,6 +81,13 @@ def _from_python(reads: List[dict], external_tables: List[dict], extracted: Dict
         if target is not None:
             item["to"] = target[0]
         return item
+    return own
+
+
+def _from_python(reads: List[dict], external_tables: List[dict], extracted: Dict[str, dict]):
+    """READS edges and outside tables found in a Python file's SQL, given to that file and the
+    constant's line."""
+    own = _python_owner(extracted)
     seen, externals = set(), []
     for item in sorted(map(own, external_tables), key=lambda x: (x["from"], x["line"], x["table"])):
         if (item["from"], item["table"]) not in seen:
@@ -88,6 +95,17 @@ def _from_python(reads: List[dict], external_tables: List[dict], extracted: Dict
             externals.append(item)
     edges = [edge for edge in map(own, reads) if edge.get("to") != edge["from"]]
     return edges, sorted(externals, key=lambda x: (x["from"], x["line"], x["table"]))
+
+
+def _dbt_from_python(edges: List[dict], externals: List[dict], extracted: Dict[str, dict]):
+    """`{{ ref() }}` edges and package refs found in a Python file's SQL, given to that file and
+    the constant's line, so that no edge names a file the graph has no node for."""
+    own = _python_owner(extracted)
+    found = {}
+    for edge in map(own, edges):
+        if edge.get("to") != edge["from"]:
+            found.setdefault(_edge_key(edge) + (edge.get("table", ""), edge.get("via", "")), edge)
+    return list(found.values()), [own(item) for item in externals]
 
 
 def _contexts(analyzed: List[dict], extracted: Dict[str, dict], inventory: dict, read_path: ReadPath,
@@ -119,6 +137,7 @@ def _edge(importer: str, imp: dict, result: dict) -> dict:
     }
     if result["status"] in _RESOLVED:
         rule = {"rule": result["rule"]} if "rule" in result else {}
+        rule.update({"same_crate": True} if result.get("same_crate") else {})
         return {**base, **rule, **({"target_build_constraints": result["target_build_constraints"]} if "target_build_constraints" in result else {}), "to": _file_id(result["to"]), "names": result["names"]}
     candidates = {"candidates": result["candidates"]} if "candidates" in result else {}
     return {**base, **candidates, "to": None, "spec": result["spec"], "reason": result["reason"]}
@@ -293,6 +312,8 @@ def _reads(analyzed: List[dict], extracted: Dict[str, dict], model_writes: List[
             if item["table"] in own_writes and own_writes[item["table"]] <= item["line"]:
                 continue  # the file made this table itself before reading it
             for result in lineage.resolve(item["table"], item["dynamic"], plain if "source" in item else writers):
+                if item.get("sure") is False and result["status"] == "verified":
+                    result = {**result, "status": "inferred"}
                 if result["status"] == "external":
                     external.setdefault((path, item["table"]),
                                         {"from": _file_id(path), "table": item["table"], "line": item["line"]})
@@ -426,6 +447,15 @@ def _skipped(inventory: dict, failures: List[str]) -> List[dict]:
 _TEST_FILE = re.compile(r"(^|/)(tests?|__tests__|specs?|e2e)(/|$)|\.(test|spec)\.[^/.]+$|(^|/)test_[^/]*$|_test\.[^/.]+$")
 _UNKNOWN = None  # an effective prefix that could not be read
 _MOUNT_PASSES = 8  # nested mounts: app -> api -> users, with room to spare
+
+
+def _imported_modules(edges: List[dict]) -> Dict[str, set]:
+    """File id -> files it imports as whole modules (`import settings`, `from conf import settings`)."""
+    modules: Dict[str, set] = defaultdict(set)
+    for edge in edges:
+        if edge["kind"] == "IMPORTS" and edge["status"] in _RESOLVED and not edge.get("names"):
+            modules[edge["from"]].add(edge["to"][len("file:"):])
+    return modules
 
 
 def _imported_names(edges: List[dict]) -> Dict[str, Dict[str, Optional[Tuple[str, str]]]]:
@@ -615,31 +645,41 @@ def build_graph_and_columns(inventory: dict, read_path: ReadPath, options: Optio
     dbt_edges, dbt_externals = _dbt_edges(projects, extracted)
     ref_pairs = {(edge["from"][len("file:"):], edge["to"][len("file:"):])
                  for edge in dbt_edges if edge.get("via") == "dbt:ref" and edge["to"]}
+    imported_names = _imported_names(edges)
+    extracted = dataflow.with_imported_names(extracted, imported_names, _imported_modules(edges), read_path)
     with_sources, dbt_sources = _resolve_sources(extracted, projects)
+    with_sources = dataflow.with_tables(with_sources)
     reads, external_tables = _reads(analyzed + virtual, with_sources,
                                     [(m["file"], m["table"]) for m in models if m["table"]], ref_pairs)
     reads, external_tables = _from_python(reads, external_tables, extracted)
+    dbt_edges, dbt_externals = _dbt_from_python(dbt_edges, dbt_externals, extracted)
+    reads += dataflow.stream_reads(extracted)
     config_edges, config_externals = _config_references(inventory, extracted)
     dbt_models, dbt_docs_unlinked = _dbt_docs(projects, extracted, models)
     digest = inventory_digest(inventory)
     column_document = column_lineage.build_columns([entry["path"] for entry in analyzed + virtual], read_path, extracted,
                                                    projects, models, dbt_sources, dbt_models, digest,
                                                    enabled=columns, max_edges=max_column_edges)
+    references = _references(analyzed, extracted)
+    data_steps = dataflow.steps(extracted)
+    dags = dataflow.dags(extracted, (entry["path"] for entry in inventory["files"]), references, imported_names)
     return {
         "schema_version": SCHEMA_VERSION,
         "inventory_sha256": digest,
         "repo": {"name": repo["name"], "commit": repo["commit"], "dirty": repo["dirty"]},
         "nodes": _nodes(analyzed, extracted),
-        "edges": sorted(edges + _references(analyzed, extracted) + config_edges + reads + dbt_edges,
+        "edges": sorted(edges + references + config_edges + reads + dbt_edges,
                        key=lambda edge: _edge_key(edge) + (edge.get("table", ""),)),
         "externals": _dedupe_externals(externals + config_externals + dbt_externals),
         "external_tables": external_tables,
-        "written_tables": _written_table_list(analyzed, extracted, models),
+        "written_tables": _written_table_list(analyzed, with_sources, models),
         "dbt_models": dbt_models,
         "dbt_sources": dbt_sources,
         "dbt_docs_unlinked": dbt_docs_unlinked,
         "http_connections": connections,
         "http_routes": routes,
         "skipped": _skipped(inventory, failures),
+        **({"data_steps": data_steps} if data_steps else {}),
+        **({"dags": dags} if dags else {}),
         **({"options": options} if options else {}),
     }, column_document

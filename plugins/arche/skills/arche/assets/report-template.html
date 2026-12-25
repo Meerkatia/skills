@@ -259,6 +259,14 @@ footer { margin-top: 4rem; color: var(--muted); font-size: .78rem; }
 #chart-tip { position: fixed; z-index: 10; max-width: 20rem; padding: .3rem .55rem; background: var(--ink); color: var(--bg); border-radius: 6px; font: 12px/1.4 var(--sans); pointer-events: none; transform: translate(-50%, -100%); }
 @media (max-width: 600px) { .chart { overflow-x: auto; } .chart-svg { min-width: 520px; } }
 @media (prefers-reduced-motion: reduce) { .chart .mark { animation: none !important; transition: none !important; } }
+.hotspots { list-style: none; padding: 0; margin: 0; display: grid; gap: .2rem; }
+.hotspot { padding: .7rem 0 .8rem; border-bottom: 1px solid var(--line); }
+.hotspot > p { margin: .15rem 0; }
+.hot-rank { display: inline-block; min-width: 1.6rem; margin-right: .5rem; font: 600 .8rem var(--mono); color: var(--warn); }
+.hot-facts { display: flex; flex-wrap: wrap; gap: .2rem 1rem; }
+.task { margin-top: .4rem; }
+.task > summary { font-size: .84rem; color: var(--accent); }
+.task pre { margin: .5rem 0; padding: .7rem .8rem; background: var(--sunken); border-radius: 6px; font: .78rem/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>
 <body>
 <div class="shell" $ui>
@@ -686,6 +694,20 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault();
   selectModule(cell.dataset.selectModule);
   document.getElementById('files').scrollIntoView({block: 'start'});
+});
+// Hotspots: copy a fix task as plain text.
+for (const button of document.querySelectorAll('[data-copy-task]')) button.addEventListener('click', () => {
+  const task = button.parentElement.querySelector('pre').textContent;
+  const label = button.textContent;
+  const pre = button.parentElement.querySelector('pre');
+  const select = () => { const range = document.createRange(); range.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(range); };
+  const done = ok => {
+    if (!ok) { select(); return; }  // no clipboard here: select the text for Ctrl+C
+    button.textContent = button.dataset.done;
+    setTimeout(() => { button.textContent = label; }, 1400);
+  };
+  if (navigator.clipboard) navigator.clipboard.writeText(task).then(() => done(true), () => done(false));
+  else done(false);
 });
 </script>
 </body>

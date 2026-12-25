@@ -12,7 +12,7 @@ from html import escape
 from .focus import select_steps
 from .i18n import translator
 from .pagefill import fill_template
-from . import names, report_charts, report_columns, report_gaps
+from . import names, report_charts, report_columns, report_gaps, report_hotspots
 from .report_data import has_tables, matched_datasets, shown_tables, table_data
 
 KEY_FILE_LIMIT = 8
@@ -269,7 +269,7 @@ def _audit(edges, anchors):
     sorter = TopologicalSorter()
     for edge in edges:
         if edge.get("kind", "IMPORTS") != "IMPORTS" or edge["status"] != "verified" or any(
-            edge.get(flag) for flag in ("type_only", "conditional", "dynamic")
+            edge.get(flag) for flag in ("type_only", "conditional", "dynamic", "same_crate")
         ):
             continue
         source, target = edge["from"], edge["to"]
@@ -278,7 +278,7 @@ def _audit(edges, anchors):
     duplicates = []
     grouped = defaultdict(list)
     for edge in edges:
-        if edge.get("kind", "IMPORTS") == "IMPORTS" and edge["status"] == "verified" and not any(edge.get(flag) for flag in ("type_only", "conditional", "dynamic")):
+        if edge.get("kind", "IMPORTS") == "IMPORTS" and edge["status"] == "verified" and not any(edge.get(flag) for flag in ("type_only", "conditional", "dynamic", "same_crate")):
             grouped[(edge["from"], edge["to"])].append(edge)
     for (source, target), group in sorted(grouped.items()):
         locations = sorted({(e["evidence"]["path"], e["evidence"]["line"]) for e in group})
@@ -673,19 +673,20 @@ def render(template, graph, commits, readonly_check, **options):
 
 
 def render_chunks(template, graph, commits, readonly_check, *, modules=None, tour=None, changes=None, findings=None, finding_delta=None, lang="en",
-                  lazy_file_limit=LAZY_FILE_LIMIT, profile=None, columns=None, activity=None, chart_warnings=None, gaps=None, fons=None):
+                  lazy_file_limit=LAZY_FILE_LIMIT, profile=None, columns=None, activity=None, chart_warnings=None, gaps=None, fons=None,
+                  hotspots=None):
     """The report page as pieces in order; joining them gives `render`."""
     global _translate
     previous, _translate = _translate, translator(lang)
     try:
         return _render(template, graph, commits, readonly_check, modules, tour, changes, findings or [], finding_delta, lang, lazy_file_limit, profile, columns,
-                       activity, chart_warnings, gaps, fons)
+                       activity, chart_warnings, gaps, fons, hotspots)
     finally:
         _translate = previous
 
 
 def _render(template, graph, commits, readonly_check, modules, tour, changes, findings, finding_delta, lang, lazy_file_limit, profile=None, columns=None,
-            activity=None, chart_warnings=None, gaps=None, fons=None):
+            activity=None, chart_warnings=None, gaps=None, fons=None, hotspots=None):
     repo = graph["repo"]
     files = [node for node in graph["nodes"] if node["type"] == "file"]
     anchors = {file["id"]: f"file-{index}" for index, file in enumerate(files)}
@@ -728,6 +729,9 @@ def _render(template, graph, commits, readonly_check, modules, tour, changes, fi
         ("key-files", T("Key files"), None, _section("key-files", T("Key files"), report_charts.safe(charts, "risk", lambda: report_charts.risk_chart(
             charts, files, fan_in, anchors, lambda path: bool(_TEST_PATH.search(path)))) + _key_files(files, anchors, fan_in, fan_out),
                                                      T("Where to start reading. Ranked from the static import graph."))),
+        ("hotspots", T("Hotspots"), len(hotspots) if hotspots else None,
+         _section("hotspots", T("Hotspots"), report_hotspots.body(hotspots, T, lambda path: _file_link("file:" + path, anchors)), T(report_hotspots.LEAD))
+         if hotspots else ""),
         ("dependency-map", T("Dependency map"), None, _section("dependency-map", T("Dependency map"), dependency_map,
             T("An arrow from A to B means A imports B. Select a folder to open it, or a file to jump to its details.")) if len(files) > 1 else ""),
         ("modules", T("Modules"), len(modules or ()), _section("modules", T("Module map"), report_charts.safe(
