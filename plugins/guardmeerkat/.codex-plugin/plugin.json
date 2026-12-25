@@ -1,6 +1,6 @@
 {
   "name": "guardmeerkat",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Review app code, configuration and installed skills for security risks.",
   "skills": "./skills/",
   "homepage": "https://meerkatia.github.io/projects/guardmeerkat/",
