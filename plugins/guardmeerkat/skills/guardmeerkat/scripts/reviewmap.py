@@ -204,6 +204,52 @@ def describe_door(rel: str, raw: str, kind: str, has_mw: bool) -> dict:
             "inputs": inp, "tables": tables, "rpc": rpcs, "ask": ask}
 
 
+def route_doors(contents: dict[str, str]) -> dict[str, dict]:
+    """Routes of an Express, Fastify, Hono, FastAPI, Flask or plain Node server, by file, each with what stands
+    in front of it. A route is followed to its controller and the service that calls, which may be other files."""
+    doors: dict[str, dict] = {}
+    for r in _scan.Server(contents).routes:
+        if r.method == "ACTION" or re.search(r"(^|/)(app|pages)/.*\.(ts|js|tsx|jsx|mjs)$", r.file) and r.guards == "":
+            continue  # Next.js files are doors of their own already
+        d = doors.setdefault(r.file, {"names": [], "open": [], "loose": [], "money": [], "line": r.line})
+        signed = bool(r.caller or _scan.SIGNED_IN.search(r.guards) or _scan.SIGN_CHECK.search(r.own))
+        role = bool(_scan.ROLE_GUARD.search(r.guards) or _scan.REFUSES.search(r.own + r.deep))
+        label = f"{r.method} {r.path}"
+        at = f" -> {r.where}:{r.where_line}" if r.where and r.where != r.file else ""
+        d["names"].append(label + ("" if signed else " [no sign-in check seen]") + (" [a role or a 403 appears]" if role else "") + at)
+        names = [n.rstrip(".") for n in sorted(_scan.request_names(r))] + re.findall(r":(\w+)", r.path)
+        writes = r.method in _scan.WRITE
+        if not _scan.DB_OP.search(r.own + r.deep):
+            continue
+        if not signed and not _scan.OPEN_PATH.search(r.path.lower()) and (writes or _scan.PRIVATE_RES.search(r.path)):
+            d["open"].append(label)
+        elif signed and not role and not _scan.names_caller(r) and (writes or any(ID_LIKE.search(n) for n in names)):
+            d["loose"].append(label)
+        if writes and any(VALUE_LIKE.search(n) for n in names) and not _scan.OPEN_PATH.search(r.path.lower()):
+            d["money"].append(label + " (" + ", ".join(sorted({n for n in names if VALUE_LIKE.search(n)})[:4]) + ")")
+    return doors
+
+
+def add_routes(doors: list[dict], contents: dict[str, str]) -> None:
+    some = lambda xs: ", ".join(xs[:6]) + (f" and {len(xs) - 6} more" if len(xs) > 6 else "")
+    known = {d["file"]: d for d in doors}
+    for rel, r in sorted(route_doors(contents).items()):
+        d = known.get(rel)
+        if d is None:
+            d = {"file": rel, "kind": "server routes", "names": [], "auth_line": None, "service_role_line": None, "signature_line": None,
+                 "owner_filter_line": None, "inputs": [], "tables": [], "rpc": [], "ask": []}
+            doors.append(d)
+        d["names"] = r["names"][:24] + ([f"and {len(r['names']) - 24} more"] if len(r["names"]) > 24 else [])
+        d["routes"] = len(r["names"])
+        d["ask"] = [a for a in d["ask"] if not a.startswith(("Q1 no sign-in", "Q3 "))]    # said better, per route, below
+        if r["open"]:
+            d["ask"].append("Q1 nothing in front of these routes, or in their handlers, asks who is calling: " + some(r["open"]))
+        if r["loose"]:
+            d["ask"].append("Q2 signed in is the only check seen, and the handler never uses the caller: " + some(r["loose"]))
+        if r["money"]:
+            d["ask"].append("Q3 the request supplies values that decide money or rights: " + some(r["money"]))
+
+
 def parse_sql(files: dict[str, str]) -> dict:
     policies, funcs, pubs, views = [], [], [], []
     for rel, raw in files.items():
@@ -300,6 +346,7 @@ def build(root: str, max_doors: int = 80) -> dict:
     files = [f for f in files if not SKIP_PART.search(f)]
     has_mw = any(re.search(r"(^|/)(src/)?middleware\.(ts|js)$", f) for f in files)
     doors, sinks, logs, ai_files, sql = [], [], [], [], {}
+    contents: dict[str, str] = {}
     for rel in sorted(files):
         low = rel.lower()
         if low.endswith(".sql"):
@@ -314,6 +361,7 @@ def build(root: str, max_doors: int = 80) -> dict:
         raw = _scan.read(root, rel)
         if not raw:
             continue
+        contents[rel] = raw
         kind = door_kind(rel, raw)
         code = strip_code_comments(raw)
         if kind == "Python views" and not re.search(r"(?m)^\s*(?:async\s+)?def\s+(?!__)\w+\s*\(\s*(?:self\s*,\s*)?request\b", raw) \
@@ -330,6 +378,7 @@ def build(root: str, max_doors: int = 80) -> dict:
             for m in LOG_LINE.finditer(code):
                 if LOG_RISK.search(m.group(1)):
                     logs.append({"file": rel, "line": ln(code, m.start()), "text": squash(m.group(0), 120)})
+    add_routes(doors, contents)
     rules = parse_sql(sql)
     return {"tool": "guardmeerkat-reviewmap", "version": VERSION, "root": os.path.abspath(root),
             "middleware": has_mw, "doors_total": len(doors), "doors": doors[:max_doors], "ai_tools": ai_files[:20],
@@ -348,6 +397,10 @@ def render(m: dict) -> str:
     if m["doors_total"] > len(m["doors"]):
         out.append(f"(only the first {len(m['doors'])} are listed: raise --max-doors)")
     for d in sorted(m["doors"], key=lambda d: (-len(d["ask"]), d["file"])):
+        if d.get("routes"):
+            out.append(f"- **{d['file']}** ({d['kind']}, {d['routes']} routes)")
+            out += ["    " + n for n in d["names"]] + ["    ask " + a for a in d["ask"]]
+            continue
         facts = [("sign-in check line %d" % d["auth_line"]) if d["auth_line"] else "no sign-in check seen",
                  ("service role line %d" % d["service_role_line"]) if d["service_role_line"] else None,
                  ("signature check line %d" % d["signature_line"]) if d["signature_line"] else None,

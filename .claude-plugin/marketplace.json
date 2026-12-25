@@ -43,7 +43,7 @@
       "source": {
         "source": "url",
         "url": "https://github.com/Meerkatia/guardmeerkat.git",
-        "sha": "e2e27d406dbe7936a73621fe3996309b443ff464"
+        "sha": "ffba22c55fbd6ff228da741fce9b51d51ce2476a"
       },
       "description": "Your AI built an app. Is it safe to ship? Check for exposed secrets, misconfigurations and risky AI skills before launch."
     }
