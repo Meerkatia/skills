@@ -12,20 +12,20 @@
   --c0: #0e7a4f; --c1: #c27a1a; --c2: #3b6fb6; --c3: #a2466f; --c4: #6a6f2a; --c5: #7a6fbf;
   --sans: "Pretendard Variable", "Pretendard", "SUIT", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", "Malgun Gothic", Roboto, sans-serif;
   --mono: "JetBrains Mono", "D2Coding", "SF Mono", ui-monospace, "Cascadia Code", Menlo, Consolas, "Apple SD Gothic Neo", "Noto Sans KR", monospace;
-  --radius: 8px;
+  --radius: 8px; --k-lib: #4b5563;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #0c0d0e; --surface: #0c0d0e; --sunken: #16181a; --ink: #ececee; --muted: #8f939b; --line: #202326; --line-strong: #33373c;
   --accent: #5fd49b; --accent-ink: #06130c; --accent-soft: #12241b; --warn: #e6b45c; --warn-soft: #2a2211; --bad: #f08a80; --bad-soft: #2e1717;
-  --c0: #5fd49b; --c1: #e6b45c; --c2: #7fb0f0; --c3: #e08bb0; --c4: #b9c16a; --c5: #b0a6f2;
+  --c0: #5fd49b; --c1: #e6b45c; --c2: #7fb0f0; --c3: #e08bb0; --c4: #b9c16a; --c5: #b0a6f2; --k-lib: #aeb4bd;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #0c0d0e; --surface: #0c0d0e; --sunken: #16181a; --ink: #ececee; --muted: #8f939b; --line: #202326; --line-strong: #33373c;
     --accent: #5fd49b; --accent-ink: #06130c; --accent-soft: #12241b; --warn: #e6b45c; --warn-soft: #2a2211; --bad: #f08a80; --bad-soft: #2e1717;
-    --c0: #5fd49b; --c1: #e6b45c; --c2: #7fb0f0; --c3: #e08bb0; --c4: #b9c16a; --c5: #b0a6f2;
+    --c0: #5fd49b; --c1: #e6b45c; --c2: #7fb0f0; --c3: #e08bb0; --c4: #b9c16a; --c5: #b0a6f2; --k-lib: #aeb4bd;
   }
 }
 * { box-sizing: border-box; }
@@ -66,6 +66,13 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .zoom { position: absolute; right: .7rem; bottom: .7rem; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); }
 .zoom button { border: 0; background: transparent; min-width: 1.9rem; padding: .15rem .5rem; border-radius: 6px; cursor: pointer; color: var(--muted); font: .82rem var(--mono); }
 .zoom button:hover { background: var(--sunken); color: var(--ink); }
+.xwrap { position: relative; display: flex; }
+.zoom .sep { width: 1px; margin: 3px 2px; background: var(--line); }
+.exportmenu { position: absolute; right: 0; bottom: calc(100% + 6px); display: flex; flex-direction: column; min-width: 11rem; padding: 3px; border-radius: 8px; background: var(--bg); box-shadow: 0 0 0 1px var(--line), 0 6px 18px rgba(0,0,0,.12); }
+.exportmenu[hidden] { display: none; }
+.exportmenu button { text-align: left; font: .82rem var(--sans); color: var(--ink); padding: .35rem .6rem; }
+.toast { position: absolute; left: 50%; bottom: .9rem; transform: translateX(-50%); max-width: 80%; padding: .35rem .8rem; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: .8rem; pointer-events: none; }
+.toast[hidden] { display: none; }
 .group { margin-top: 1.4rem; }
 .group h3 { font: 600 .9rem var(--sans); margin-bottom: .3rem; }
 .group li { padding: .35rem 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
@@ -86,16 +93,61 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .dense.dim .edge:not(.on) { opacity: .05; }
 .dense .edge.on { display: inline; opacity: 1; stroke-width: 1.8; }
 .dim .card:not(.on) { opacity: .35; }
-.edge-label { font: 10.5px var(--mono); fill: var(--muted); }
+.pathmode .edge:not(.path), .pathmode .edge-label { opacity: .08; }
+.edge.path { stroke: var(--accent); stroke-width: 2.4; opacity: 1; }
+.edge.path[data-status="inferred"], .edge.path[data-status="unresolved"] { stroke: var(--warn); stroke-dasharray: 7 5; }
+.pathmode .card:not(.onpath) { opacity: .35; }
+.card.onpath { border-color: var(--accent); }
+.card.seed { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); }
+.card.changed { border-color: var(--warn); }
+.card.changed .colbadge { color: var(--warn); }
+.card.hot[data-type="file"] { box-shadow: inset 3px 0 0 var(--warn); }
+.card.hot .colbadge { color: var(--warn); }
+.hotspot { padding: .6rem 0 .8rem; border-bottom: 1px solid var(--line); }
+.hotspot h3 { margin: .2rem 0 .4rem; font-size: .92rem; }
+.hot-rank { margin-right: .5rem; font: 600 .8rem var(--mono); color: var(--warn); }
+.task summary { cursor: pointer; font-size: .84rem; color: var(--accent); margin-top: .4rem; }
+.task pre { margin: .5rem 0; padding: .6rem .7rem; background: var(--sunken, var(--line)); border-radius: 6px; font: .74rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }
+.card .colbadge { position: absolute; top: .12rem; right: .45rem; font: 600 .64rem/1.2 var(--mono); color: var(--accent); }
+.legend i[data-status="path"] { border-top-width: 3px; }
+.legend i[data-status="pathweak"] { border-top: 3px dashed var(--warn); }
+.reach { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+.reach button { padding: .25rem .7rem; border: 1px solid var(--accent); border-radius: 6px; background: var(--surface); color: var(--accent); cursor: pointer; font-size: .82rem; }
+.reach button:hover { background: var(--accent-soft); }
+.dirs { display: flex; gap: 2px; margin-top: .6rem; padding: 2px; border-radius: 8px; background: var(--sunken); width: max-content; }
+.dirs button { border: 0; background: transparent; padding: .2rem .7rem; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: .82rem; }
+.dirs button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.steps-col li { padding: .45rem 0; border-bottom: 1px solid var(--line); font-size: .84rem; }
+.steps-col code { font: .78rem var(--mono); word-break: break-all; }
+.edge-label { font: 10.5px var(--mono); fill: var(--muted); paint-order: stroke; stroke: var(--sunken); stroke-width: 4px; stroke-linejoin: round; }
+.edge-label-bg { fill: var(--sunken); opacity: .92; }
+.dim .edge-label:not(.on), .dim .edge-label-bg:not(.on) { opacity: .25; }
+.dense .edge-label, .dense .edge-label-bg { display: none; }
+.dense .edge-label.on, .dense .edge-label-bg.on { display: inline; }
+.pathmode .edge-label-bg { opacity: .08; }
 .card { position: absolute; width: 214px; height: 66px; padding: .5rem .7rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: .05rem; transition: opacity .12s; }
 .card strong { font-size: .88rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card span { font-size: .74rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .mono { font-size: .68rem; }
 .card:hover { border-color: var(--accent); }
 .card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
-.card[data-type="part"] { border-left: 3px solid var(--accent); }
+.card { --k: var(--accent); }
+.card[data-kind="ui"] { --k: var(--c2); }
+.card[data-kind="service"] { --k: var(--c0); }
+.card[data-kind="worker"] { --k: var(--c5); }
+.card[data-kind="library"] { --k: var(--k-lib); }
+.card[data-kind="data"] { --k: var(--c1); }
+.card[data-kind="test"] { --k: var(--c4); }
+.card[data-kind="script"] { --k: var(--c3); }
+.card[data-kind="config"], .card[data-kind="external"], .card[data-kind="loose"] { --k: var(--muted); }
+.card[data-type="part"] { border-left: 3px solid var(--k); }
 .card[data-kind="external"] { border-style: dashed; border-left-style: dashed; }
+.card[data-kind="loose"] { border-style: dashed; border-left-style: dashed; background: transparent; }
 .card[data-folder="true"] { border-left-color: var(--line-strong); }
+.card.has-icon { padding-left: 2.25rem; }
+.card .kicon { position: absolute; left: .7rem; top: calc(50% - 9px); width: 18px; height: 18px; color: var(--k); }
+.card[data-type="file"] .kicon, .card[data-folder="true"] .kicon { color: var(--muted); }
+.card .kicon svg { width: 18px; height: 18px; display: block; }
 .card[data-folder="true"] strong { font: 600 .84rem var(--mono); }
 .card[data-type="ghost"] { background: transparent; border-style: dashed; }
 .card[data-type="more"] { background: transparent; border-style: dashed; color: var(--muted); }
@@ -128,10 +180,65 @@ aside .row { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .5rem; }
 .tree li { padding: .25rem 0; }
 .tree details > summary { cursor: pointer; color: var(--muted); font-size: .82rem; }
 @media (max-width: 880px) {
-  main { grid-template-columns: 1fr; grid-template-rows: minmax(55vh, 1fr) auto; }
+  main { grid-template-columns: 1fr; grid-template-rows: minmax(64vh, 1fr) auto; }
   aside { border-left: 0; border-top: 1px solid var(--line); }
   .tabs { margin-left: 0; }
   .search input { width: 9rem; } .results { width: 18rem; }
+  .legend { gap: .1rem .8rem; padding: .35rem .8rem; font-size: .72rem; }
+  .legend span:nth-child(n+4) { display: none; }
+}
+.tflow { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.tbar { position: sticky; left: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; padding: .7rem 1rem 0; font-size: .8rem; }
+.tbar select { max-width: 100%; padding: .25rem .6rem; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); }
+.tcanvas { position: relative; margin: .4rem 0 1.5rem; }
+.tband { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line-strong); }
+.tband span { position: absolute; left: .8rem; top: .45rem; max-width: 4.6rem; display: flex; flex-direction: column; font-size: .72rem; line-height: 1.3; color: var(--muted); }
+.tband b { color: var(--ink); font-weight: 600; }
+.tband i { font-style: normal; font-size: .66rem; }
+.twires { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.twire { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
+.twire[data-status="inferred"] { stroke-dasharray: 6 4; }
+.tdot { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1.3; }
+.twire.on { stroke: var(--accent); stroke-width: 2.2; }
+.tdot.on { stroke: var(--accent); }
+.dim .twire:not(.on), .dim .tdot:not(.on) { opacity: .25; }
+.tcard { position: absolute; height: 76px; padding: .5rem 2.6rem .45rem .75rem; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: .2rem; }
+.tcard:hover { border-color: var(--accent); }
+.tcard[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.tcard[data-stage="src"] { background: var(--sunken); }
+.tcard[data-stage="out"] { border: 1.5px solid var(--c1); }
+.tcard[data-kind="outside"] { border-style: dashed; }
+.dim .tcard:not(.on), .dim .tpill:not(.on) { opacity: .38; }
+.tcard strong { font-size: .8rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tchips { display: flex; gap: .25rem; overflow: hidden; }
+.tchip { flex: none; padding: 0 .4rem; border: 1px solid currentColor; border-radius: 999px; font: 600 .66rem/1.45 var(--sans); color: var(--muted); }
+.tchip[data-op="join"], .ticon[data-op="join"] { color: var(--c2); }
+.tchip[data-op="aggregate"], .ticon[data-op="aggregate"] { color: var(--c5); }
+.tchip[data-op="filter"], .ticon[data-op="filter"] { color: var(--c3); }
+.tchip[data-op="window"], .ticon[data-op="window"] { color: var(--c1); }
+.tchip[data-op="seed"], .ticon[data-op="seed"], .tchip[data-op="outside"], .ticon[data-op="outside"] { color: var(--c0); }
+.tchip[data-op="stream"], .ticon[data-op="stream"], .tchip[data-op="topic"], .ticon[data-op="topic"] { color: var(--c4); }
+.tcard[data-kind="topic"] { border-radius: 22px; padding-left: 1.1rem; }
+.tcard[data-kind="task"] .ticon { color: var(--accent); }
+.tchip[data-op="unread"] { color: var(--warn); }
+.ticon[data-op="out"] { color: var(--c1); }
+.tmeta { font-size: .7rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ticon { position: absolute; right: .6rem; top: calc(50% - 13px); width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; background: var(--sunken); color: var(--muted); }
+.ticon svg { width: 15px; height: 15px; }
+.tgroup { position: absolute; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px 8px; padding: .45rem .6rem; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--sunken); }
+.tgh { width: 100%; font-size: .74rem; color: var(--muted); }
+.tgh b { color: var(--ink); font-weight: 600; margin-right: .5rem; }
+.tgh code { margin-right: .5rem; }
+.tpill { height: 24px; display: flex; align-items: center; gap: .4rem; padding: 0 .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); cursor: pointer; text-align: left; overflow: hidden; white-space: nowrap; }
+.tpill .mono { font-size: .7rem; overflow: hidden; text-overflow: ellipsis; }
+.tpill small { flex: none; font-size: .64rem; color: var(--muted); }
+.tpill[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.top { padding: .35rem 0; border-bottom: 1px solid var(--line); font-size: .8rem; }
+.top .row { align-items: center; margin-top: 0; }
+.top code { display: block; margin-top: .2rem; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .tband span { top: -1.35rem; left: .7rem; max-width: none; flex-direction: row; gap: .35rem; align-items: baseline; background: var(--sunken); padding: 0 .3rem; }
+  .tgh span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -183,6 +290,15 @@ function s(tag, attrs, parent) {
   return node;
 }
 
+// Parts the scan made from folders get readable names; files no part claims share one card at the top.
+for (const part of D.parts) {
+  if (part.unnamed && part.label === '.') part.label = T.rootfiles;
+  else if (part.unnamed && part.id === 'other' && part.label === 'other folders') part.label = T.otherfolders;
+}
+if (D.parts.length && D.files.some(file => !file.part)) {
+  D.parts.push({id: '~loose', label: T.unassigned, kind: 'loose', summary: '', parent: null, evidence: null, unnamed: false, folder: false, loose: true, changed: 0, findings: 0});
+  for (const file of D.files) if (!file.part) file.part = '~loose';
+}
 const parts = new Map(D.parts.map(part => [part.id, part]));
 const kids = new Map();
 for (const part of D.parts) {
@@ -200,6 +316,243 @@ D.files.forEach((file, index) => {
 const fileIndex = new Map(D.files.map(file => [file.path, file.index]));
 const weight = D.files.map(() => 0);
 for (const link of D.file_links) { weight[link[0]] += link[3]; weight[link[1]] += link[3]; }
+const usedBy = D.files.map(() => 0);
+for (const link of D.file_links) usedBy[link[1]] += link[3];
+const LANGS = {python: 'Python', sql: 'SQL', typescript: 'TS', javascript: 'JS', dart: 'Dart', go: 'Go', rust: 'Rust', java: 'Java', kotlin: 'Kotlin',
+  yaml: 'YAML', jsonnet: 'Jsonnet', terraform: 'Terraform', terraform_template: 'Terraform template'};
+const langName = lang => LANGS[lang] || lang;
+const fill = (text, values) => text.replace(/\{(\w)\}/g, (all, key) => String(values[key]));
+// A count of one takes the text's own `_1` form when it has one ("1 hotspot", not "1 hotspots").
+const counted = (key, n) => fill(n === 1 && T[key + '_1'] ? T[key + '_1'] : T[key], {n});
+// A part nobody described shows what the scan counted in it; a file, its language, size and how often it is used.
+function factsLine(part) {
+  const facts = part.facts;
+  if (!facts) return '';
+  const bits = facts.langs.slice(0, 2).map(item => langName(item[0]) + ' ' + item[1]);
+  const extra = facts.routes ? fill(T.f_routes, {n: facts.routes}) : facts.writes ? fill(T.f_writes, {n: facts.writes})
+    : facts.reads_outside ? fill(T.f_reads, {n: facts.reads_outside}) : facts.tests ? fill(T.f_tests, {n: facts.tests}) : '';
+  return bits.concat(extra ? [extra] : []).join(' · ');
+}
+function factsList(part) {
+  const facts = part.facts, out = [facts.langs.map(item => langName(item[0]) + ' ' + item[1]).join(' · ')];
+  const named = (shown, total) => shown.join(', ') + (total > shown.length ? ' …' : '');
+  if (facts.routes) out.push(fill(T.f_routes, {n: facts.routes}));
+  if (facts.writes) out.push(fill(T.f_writes, {n: facts.writes}) + ': ' + named(facts.writes_shown, facts.writes));
+  if (facts.reads_outside) out.push(fill(T.f_reads, {n: facts.reads_outside}) + ': ' + named(facts.reads_outside_shown, facts.reads_outside));
+  if (facts.tests) out.push(fill(T.f_tests, {n: facts.tests}));
+  return out;
+}
+const fileLine = file => [langName(file.lang), file.lines + ' ' + T.lines].concat(usedBy[file.index] ? [fill(T.usedby_n, {n: usedBy[file.index]})] : []).join(' · ');
+// arche:walk begin
+// The walk of column_impact.downstream on the map's compact column graph (columnmap.py): value edges
+// into a column carry the walk on, usage edges into a table end it in used_by, a column's status is the
+// weakest edge on its best path, and a column is walked again only when that status improves.
+// Upstream walks value edges backwards, from a column to the columns it is computed from.
+function walkColumns(C, seeds, limit, upstream) {
+  const USAGE = new Set(['filter', 'join_key', 'group_key', 'order_key']);
+  const index = new Map();
+  for (const edge of C.edges) {
+    if (upstream && !C.ids[edge[1]].startsWith('col:')) continue;
+    const at = upstream ? edge[1] : edge[0];
+    if (!index.has(at)) index.set(at, []);
+    index.get(at).push(edge);
+  }
+  const seedSet = new Set(seeds);
+  const found = {affected: new Map(), used_by: new Map()};
+  const queue = [...seedSet].sort((a, b) => (C.ids[a] < C.ids[b] ? -1 : C.ids[a] > C.ids[b] ? 1 : 0));
+  let truncated = false;
+  for (let head = 0; head < queue.length && !truncated; head += 1) {
+    const node = queue[head];
+    const here = found.affected.get(node) || {depth: 0, status: 2};
+    for (const edge of index.get(node) || []) {
+      const other = upstream ? edge[0] : edge[1], name = C.ids[other], kind = C.kinds[edge[2]];
+      const group = name.startsWith('col:') ? 'affected' : !upstream && name.startsWith('table:') && USAGE.has(kind) ? 'used_by' : null;
+      if (!group || seedSet.has(other)) continue;
+      const entries = found[group];
+      if (!entries.has(other) && found.affected.size + found.used_by.size >= limit) { truncated = true; break; }
+      const status = Math.min(here.status, edge[3]);
+      let entry = entries.get(other);
+      const fresh = !entry;
+      if (fresh) { entry = {depth: here.depth + 1, status, kinds: new Set(), edges: []}; entries.set(other, entry); }
+      const improved = status > entry.status;
+      entry.status = Math.max(entry.status, status);
+      entry.kinds.add(kind);
+      entry.edges.push(edge);
+      if ((fresh || improved) && group === 'affected') queue.push(other);
+    }
+  }
+  return {affected: found.affected, used_by: found.used_by, truncated};
+}
+// arche:walk end
+
+// Column paths: the column graph the map carries, when it was small enough to embed.
+const C = D.columns && !D.columns.too_large ? D.columns : null;
+const colIndex = new Map(C ? C.ids.map((id, i) => [id, i]) : []);
+const madeBy = new Map(C ? C.made : []);
+const prSeeds = C ? (D.column_seeds || []).map(id => colIndex.get(id)).filter(i => i !== undefined) : [];
+// Files a compared change touched that are still in this snapshot: the change's own path starts from them.
+const changedFiles = D.changes.map(item => fileIndex.get(item.path)).filter(i => i !== undefined);
+const changedSet = new Set(changedFiles);
+const HOT = (D.hotspots || []).filter(spot => fileIndex.has(spot.path));
+const hotOf = new Map(HOT.map(spot => [fileIndex.get(spot.path), spot]));
+const colName = i => C.ids[i].replace(/^(col|table):/, '');
+const STATUS_NAMES = ['unresolved', 'inferred', 'verified'];
+let pathCache = {key: null, path: null};
+// The walk from the chosen column, and where it runs on the map: each edge's value moves from the file
+// that makes its source column to the file its evidence is in, where the next column is written. A line
+// on the map is as strong as the best path status of the columns it carries, not of its last edge alone.
+function columnPath() {
+  if (!C || !state.col) return null;
+  const seeds = state.col === '~pr' ? prSeeds : colIndex.has('col:' + state.col) ? [colIndex.get('col:' + state.col)] : [];
+  if (!seeds.length) return null;
+  const key = state.col + '|' + state.dir;
+  if (pathCache.key === key) return pathCache.path;
+  const up = state.dir === 'up', walk = walkColumns(C, seeds, 5000, up);
+  const files = new Map(), links = new Map(), outside = new Set();
+  const mark = (file, col, seed) => {
+    if (file === undefined || file < 0) return;
+    const item = files.get(file) || {cols: new Set(), seed: false};
+    if (col !== null) item.cols.add(col);
+    item.seed = item.seed || seed;
+    files.set(file, item);
+  };
+  for (const seed of seeds) mark(madeBy.get(seed), seed, true);
+  for (const group of ['affected', 'used_by']) for (const entry of walk[group].values()) for (const edge of entry.edges) {
+    const source = madeBy.has(edge[0]) ? madeBy.get(edge[0]) : -1, isCol = C.ids[edge[1]].startsWith('col:');
+    mark(source, edge[0], false);
+    mark(edge[4], isCol ? edge[1] : null, false);
+    if (source < 0) { const name = colName(edge[0]); outside.add(name.slice(0, name.lastIndexOf('.'))); }
+    if (source >= 0 && edge[4] >= 0 && source !== edge[4]) {
+      const k = source + '>' + edge[4];
+      links.set(k, Math.max(links.has(k) ? links.get(k) : 0, entry.status));
+    }
+  }
+  const path = {seeds, walk, files, links, outside, up};
+  pathCache = {key, path};
+  return path;
+}
+// arche:reach begin
+// Which files a file or part reaches through the scan's file links, by the rule the PR comment's
+// impact list uses (changes._dependents): imports are walked on, verified or inferred; a file reached
+// through an inferred reference or table read is listed but not walked past, because one such name
+// match can pull in a whole folder. `deps` walks the other way: what the seeds rely on. Lines a map
+// author cited are not followed. A file's status is the weakest link on its best path.
+function walkFiles(links, seeds, deps) {
+  const RANK = {verified: 2, inferred: 1};
+  const index = new Map();
+  for (const link of links) {
+    if (!RANK[link[2]] || link[0] === link[1]) continue;
+    const at = deps ? link[0] : link[1];
+    if (!index.has(at)) index.set(at, []);
+    index.get(at).push(link);
+  }
+  const walkable = link => link[2] === 'verified' || !!(link[4] && link[4].kinds && link[4].kinds.import);
+  const seedSet = new Set(seeds), found = new Map();
+  const queue = [...seedSet].sort((a, b) => a - b);
+  for (let head = 0; head < queue.length; head += 1) {
+    const node = queue[head], from = found.get(node) || {depth: 0, status: 2};
+    for (const link of index.get(node) || []) {
+      const other = deps ? link[1] : link[0];
+      if (seedSet.has(other)) continue;
+      const status = Math.min(from.status, RANK[link[2]]);
+      let entry = found.get(other);
+      if (!entry) { entry = {depth: from.depth + 1, status, links: new Set(), walked: false}; found.set(other, entry); }
+      const improved = status > entry.status;
+      entry.status = Math.max(entry.status, status);
+      entry.links.add(link);
+      if (walkable(link) && (!entry.walked || improved)) { entry.walked = true; queue.push(other); }
+    }
+  }
+  return found;
+}
+// arche:reach end
+
+// The files a card stands for: one file, or every file inside a part.
+function reachSeeds(id) {
+  if (!id) return [];
+  if (id === '~pr') return changedFiles;
+  if (id.startsWith('f:')) return D.files[+id.slice(2)] ? [+id.slice(2)] : [];
+  if (id.startsWith('p:') && parts.has(id.slice(2))) return within(id.slice(2)).map(file => file.index);
+  return [];
+}
+let reachCache = {key: null, path: null};
+function reachPath() {
+  if (!state.reach) return null;
+  const seeds = reachSeeds(state.reach);
+  if (!seeds.length) return null;
+  const key = state.reach + '|' + state.rdir;
+  if (reachCache.key === key) return reachCache.path;
+  const found = walkFiles(D.file_links, seeds, state.rdir === 'deps');
+  const files = new Map(seeds.map(file => [file, {cols: new Set(), seed: true}])), links = new Map();
+  for (const [file, entry] of found) {
+    files.set(file, {cols: new Set(), seed: false});
+    for (const link of entry.links) {
+      const k = link[0] + '>' + link[1];
+      links.set(k, Math.max(links.has(k) ? links.get(k) : 0, entry.status));
+    }
+  }
+  const path = {reach: true, seeds, found, files, links};
+  reachCache = {key, path};
+  return path;
+}
+function reachLabel(id) {
+  if (id === '~pr') return T.r_pr;
+  if (id.startsWith('f:')) { const file = D.files[+id.slice(2)]; return file.name || file.path.slice(file.path.lastIndexOf('/') + 1); }
+  return partLabel(id.slice(2));
+}
+
+// What a line between two cards carries, from the kinds of connection the scan counted in it.
+// About the room between two columns of cards, in widths of one Latin letter of the label font; wide letters count more.
+const LABEL_ROOM = 13.5;
+const labelWidth = text => [...text].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2e7f ? 1.7 : 1), 0);
+function edgeText(edge, full) {
+  if (edge.label && !full) return edge.label;
+  const kinds = Object.keys(edge.kinds).filter(kind => full || kind !== 'cited')
+    .sort((a, b) => edge.kinds[b] - edge.kinds[a] || (a < b ? -1 : 1));
+  const topics = edge.tables.size > 0 && [...edge.tables].every(name => name.startsWith('kafka:'));
+  const tables = [...edge.tables].sort().map(name => name.replace(/^(kafka|path):/, ''));
+  const one = kind => {
+    const n = edge.kinds[kind];
+    if (kind === 'read') {
+      const count = tables.length || n, counted = fill(T.k_read, {x: count === 1 ? topics ? T.topic_1 : T.table_1 : fill(topics ? T.topics_n : T.tables_n, {n: count})});
+      if (full && tables.length) return fill(T.k_read, {x: tables.join(', ')});
+      const named = tables.length === 1 ? fill(T.k_read, {x: tables[0]}) : '';
+      return named && labelWidth(named) <= LABEL_ROOM ? named : counted;
+    }
+    return T['k_' + kind] ? fill(T['k_' + kind], {x: n}) : kind + ' ' + n;
+  };
+  if (full) return [edge.label].concat(kinds.map(one)).filter(Boolean).join(' · ');
+  const text = kinds.length ? one(kinds[0]) : '';
+  let cut = text;
+  while (labelWidth(cut) > LABEL_ROOM) cut = cut.slice(0, -1);
+  return cut === text ? text : cut.slice(0, -1) + '…';
+}
+// One small line icon per kind of card, drawn with the card's kind colour.
+const ICONS = {
+  ui: 'M3 4h18v12H3z M8 20h8 M12 16v4',
+  service: 'M4 4h16v6H4z M4 14h16v6H4z M8 7h.01 M8 17h.01',
+  worker: 'M20 12a8 8 0 1 1-2.3-5.7 M20 4v5h-5',
+  library: 'M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z M5 18a2 2 0 0 1 2-2h12',
+  data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+  test: 'M9 12l2 2 4-4 M12 3a9 9 0 1 0 0.01 0',
+  script: 'M4 17l6-5-6-5 M12 19h8',
+  config: 'M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6',
+  external: 'M12 3a9 9 0 1 0 0.01 0 M3 12h18 M12 3c3 3.5 3 14.5 0 18 M12 3c-3 3.5-3 14.5 0 18',
+  loose: 'M8 3h8l3 3v11H8z M5 7v14h11',
+  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  file: 'M7 3h7l5 5v13H7z M14 3v5h5'};
+function iconFor(node) {
+  if (node.type === 'file') return 'file';
+  if (!node.part) return null;
+  if (node.part.folder) return 'folder';
+  return ICONS[node.part.kind] ? node.part.kind : 'library';
+}
+function kindIcon(name) {
+  const svg = document.createElementNS(SVG, 'svg');
+  for (const [key, value] of [['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.8'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) svg.setAttribute(key, value);
+  s('path', {d: ICONS[name]}, svg);
+  return h('span', {class: 'kicon', 'data-icon': name}, [svg]);
+}
 function chain(id) {
   const out = [];
   for (let at = id; at; at = parts.get(at) ? parts.get(at).parent : null) out.push(at);
@@ -226,25 +579,25 @@ function editorLink(path, line) {
 }
 const partLabel = id => parts.has(id) ? parts.get(id).label : T.nopart;
 const partButton = id => parts.has(id) ? h('button', {type: 'button', class: 'link', text: partLabel(id), on: {click: () => go({view: 'map', at: parts.get(id).parent || '', sel: 'p:' + id})}}) : h('span', {text: T.nopart});
-const VIEWS = ['map', 'flows'].concat(D.screens.length ? ['screens'] : [], D.changes.length ? ['changes'] : [], D.findings.length ? ['findings'] : [], ['list']);
-const camera = {at: null, k: 1, x: 0, y: 0};
+const VIEWS = ['map'].concat(D.tables && !D.tables.too_large && D.tables.edges && (D.tables.edges.length || (D.tables.dags || []).length) ? ['tables'] : [], ['flows'], D.screens.length ? ['screens'] : [], D.changes.length ? ['changes'] : [], D.findings.length ? ['findings'] : [], HOT.length ? ['hotspots'] : [], ['list']);
+const camera = {at: null, vertical: null, k: 1, x: 0, y: 0};
 
-const state = {view: 'map', at: '', sel: null, flow: 0, step: 0};
+const state = {view: 'map', at: '', sel: null, flow: 0, step: 0, col: null, dir: 'down', reach: null, rdir: 'impact', tf: null, tsel: null, tscroll: false};
 const stage = document.getElementById('stage');
 const panel = document.getElementById('panel');
-const LIMIT = 24, W = 214, H = 66, GX = 96, GY = 16, PAD = 28;
+const LIMIT = 24, W = 214, H = 66, GX = 96, GY = 16, GV = 56, PAD = 28;
 
 function level() {
   // The cards on screen: sub-parts and files of the current part, plus the neighbours outside it.
   const at = state.at, nodes = new Map();
   const inside = new Set(chain(at));
   const add = node => { if (!nodes.has(node.id)) nodes.set(node.id, node); return node.id; };
-  const partNode = (part, ghost) => add({id: 'p:' + part.id, type: ghost ? 'ghost' : 'part', part, label: part.label, sub: part.summary || (part.unnamed ? T.unnamed : part.folder ? within(part.id).length + ' ' + T.files : ''), path: ''});
+  const partNode = (part, ghost) => add({id: 'p:' + part.id, type: ghost ? 'ghost' : 'part', part, label: part.label, sub: part.summary || factsLine(part) || (part.unnamed ? T.unnamed : part.folder || part.loose ? within(part.id).length + ' ' + T.files : ''), path: ''});
   for (const part of kids.get(at) || []) partNode(part, false);
   const own = [...(filesOf.get(at) || [])].sort((a, b) => weight[b.index] - weight[a.index] || a.index - b.index);
-  const shown = new Set((own.length > LIMIT ? own.slice(0, LIMIT - 1) : own).map(file => file.index));
+  const shown = new Set((own.length > LIMIT ? own.filter(file => hotOf.has(file.index)).concat(own.filter(file => !hotOf.has(file.index))).slice(0, LIMIT - 1) : own).map(file => file.index));
   const more = own.length - shown.size;
-  for (const file of own) if (shown.has(file.index)) add({id: 'f:' + file.index, type: 'file', file, label: file.name || file.path.slice(file.path.lastIndexOf('/') + 1), sub: file.description || T.undescribed, path: file.path});
+  for (const file of own) if (shown.has(file.index)) add({id: 'f:' + file.index, type: 'file', file, label: file.name || file.path.slice(file.path.lastIndexOf('/') + 1), sub: file.description || fileLine(file), path: file.path});
   if (more > 0) add({id: 'more', type: 'more', label: '+' + more + ' ' + T.files, sub: at ? '' : T.unassigned, path: ''});
   const repPart = id => {
     const up = chain(id);
@@ -263,26 +616,58 @@ function level() {
   };
   const edges = new Map();
   const rank = {verified: 3, cited: 2, inferred: 1};
-  const link = (from, to, status, count, label) => {
+  const link = (from, to, status, count, label, kinds, tables) => {
     if (!from || !to || from === to) return;
     const key = from + '>' + to;
-    const edge = edges.get(key) || {from, to, status, count: 0, label: ''};
+    const edge = edges.get(key) || {from, to, status, count: 0, label: '', kinds: {}, tables: new Set()};
     if (rank[status] > rank[edge.status]) edge.status = status;
     edge.count += count;
     edge.label = edge.label || label || '';
+    for (const kind in kinds || {}) edge.kinds[kind] = (edge.kinds[kind] || 0) + kinds[kind];
+    for (const table of tables || []) edge.tables.add(table);
     edges.set(key, edge);
   };
-  for (const item of D.file_links) link(repFile(item[0]), repFile(item[1]), item[2], item[3]);
+  for (const item of D.file_links) {
+    const detail = item[4] || {};
+    link(repFile(item[0]), repFile(item[1]), item[2], item[3], '', detail.kinds, detail.tables);
+  }
   const end = (item, side) => item[side + '_file'] !== undefined ? repFile(item[side + '_file']) : repPart(item[side]);
-  for (const item of D.links) if (item.status === 'cited' || !['import', 'reference', 'read'].includes(item.kind)) link(end(item, 'from'), end(item, 'to'), item.status, item.count, item.label);
+  for (const item of D.links) if (item.status === 'cited' || !['import', 'reference', 'read'].includes(item.kind)) link(end(item, 'from'), end(item, 'to'), item.status, item.count, item.label, {[item.kind]: item.count});
   // Inside a part, keep only the links that touch it and the neighbours those links reach.
   const inner = id => nodes.has(id) && nodes.get(id).type !== 'ghost';
   const kept = [...edges.values()].filter(edge => nodes.has(edge.from) && nodes.has(edge.to) && (inner(edge.from) || inner(edge.to)));
   const reached = new Set(kept.flatMap(edge => [edge.from, edge.to]));
-  return {nodes: [...nodes.values()].filter(node => node.type !== 'ghost' || reached.has(node.id)), edges: kept};
+  const walked = columnPath() || reachPath();
+  let path = null;
+  if (walked) {
+    path = {cards: new Map(), edges: new Map(), reach: !!walked.reach};
+    for (const [file, item] of walked.files) {
+      const id = repFile(file);
+      if (!id) continue;
+      const card = path.cards.get(id) || {cols: new Set(), files: new Set(), seed: false};
+      for (const col of item.cols) card.cols.add(col);
+      if (!item.seed) card.files.add(file);
+      card.seed = card.seed || item.seed;
+      path.cards.set(id, card);
+      reached.add(id);
+    }
+    for (const [key, status] of walked.links) {
+      const ends = key.split('>').map(Number), a = repFile(ends[0]), b = repFile(ends[1]);
+      if (!a || !b || a === b) continue;
+      const edge = path.edges.get(a + '>' + b) || {from: a, to: b, status: 0};
+      edge.status = Math.max(edge.status, status);
+      path.edges.set(a + '>' + b, edge);
+    }
+  }
+  const changed = new Map();
+  for (const file of changedFiles) { const id = repFile(file); if (id) changed.set(id, (changed.get(id) || 0) + 1); }
+  const hot = new Map();
+  for (const [file, spot] of hotOf) { const id = repFile(file); if (id) hot.set(id, (hot.get(id) || []).concat(spot.rank)); }
+  return {nodes: [...nodes.values()].filter(node => node.type !== 'ghost' || reached.has(node.id)), edges: kept, path, changed, hot};
 }
 
-function layout(nodes, edges, room) {
+// On a narrow screen the columns become rows, so the map reads top to bottom.
+function layout(nodes, edges, room, vertical) {
   const byId = new Map(nodes.map(node => [node.id, node]));
   for (const node of nodes) { node.out = []; node.near = []; node.state = 0; node.group = -1; }
   for (const edge of edges) { byId.get(edge.from).out.push(edge.to); byId.get(edge.from).near.push(byId.get(edge.to)); byId.get(edge.to).near.push(byId.get(edge.from)); }
@@ -329,13 +714,24 @@ function layout(nodes, edges, room) {
     }
   }
   const tallest = Math.max(0, ...cols.map(col => col.length));
-  const height = tallest * (H + GY) - GY;
-  cols.forEach((col, x) => col.forEach((node, row) => {
-    node.x = PAD + x * (W + GX);
-    node.y = PAD + (height - (col.length * (H + GY) - GY)) / 2 + row * (H + GY);
-  }));
-  let width = PAD * 2 + Math.max(0, cols.length * (W + GX) - GX) + (cols.length ? 40 : 0);
-  let bottom = cols.length ? PAD + height : 0;
+  let width, bottom;
+  if (vertical) {
+    const across = tallest * (W + GY) - GY;
+    cols.forEach((col, y) => col.forEach((node, row) => {
+      node.x = PAD + (across - (col.length * (W + GY) - GY)) / 2 + row * (W + GY);
+      node.y = PAD + y * (H + GV);
+    }));
+    width = PAD * 2 + Math.max(0, across);
+    bottom = cols.length ? PAD + cols.length * (H + GV) - GV + 30 : 0;
+  } else {
+    const height = tallest * (H + GY) - GY;
+    cols.forEach((col, x) => col.forEach((node, row) => {
+      node.x = PAD + x * (W + GX);
+      node.y = PAD + (height - (col.length * (H + GY) - GY)) / 2 + row * (H + GY);
+    }));
+    width = PAD * 2 + Math.max(0, cols.length * (W + GX) - GX) + (cols.length ? 40 : 0);
+    bottom = cols.length ? PAD + height : 0;
+  }
   if (alone.length) {
     const per = Math.max(1, Math.floor((Math.max(width, room) - PAD * 2 + GY) / (W + GY)));
     const top = bottom + (cols.length ? 36 : PAD);
@@ -343,13 +739,20 @@ function layout(nodes, edges, room) {
     width = Math.max(width, PAD * 2 + Math.min(alone.length, per) * (W + GY) - GY);
     bottom = top + Math.ceil(alone.length / per) * (H + GY) - GY;
   }
-  return {width, height: bottom + PAD, byId};
+  return {width, height: bottom + PAD, byId, vertical};
 }
 
 function go(change) {
   Object.assign(state, change);
-  const hash = state.view === 'map' ? 'map/' + encodeURIComponent(state.at) + (state.sel ? '/' + encodeURIComponent(state.sel) : '')
-    : state.view === 'flows' ? 'flows/' + state.flow + '/' + state.step : state.view;
+  if (change.col) state.reach = null;
+  if (change.reach) state.col = null;
+  if (state.col && !columnPath()) state.col = null;
+  if (state.reach && !reachPath()) state.reach = null;
+  const hash = state.view === 'map' && state.col ? 'col/' + encodeURIComponent(state.col) + '/' + state.dir + (state.at ? '/' + encodeURIComponent(state.at) : '')
+    : state.view === 'map' && state.reach ? 'reach/' + encodeURIComponent(state.reach) + '/' + state.rdir + (state.at ? '/' + encodeURIComponent(state.at) : '')
+    : state.view === 'map' ? 'map/' + encodeURIComponent(state.at) + (state.sel ? '/' + encodeURIComponent(state.sel) : '')
+    : state.view === 'flows' ? 'flows/' + state.flow + '/' + state.step
+    : state.view === 'tables' ? 'tables/' + (tfDag() >= 0 ? 'd' + tfDag() : tfFocus()) + (state.tsel !== null ? '/' + state.tsel : '') : state.view;
   history.replaceState(null, '', '#' + hash);
   render();
 }
@@ -359,19 +762,98 @@ function enter(node) {
 }
 function hasInside(part) { return (kids.get(part.id) || []).length || (filesOf.get(part.id) || []).length; }
 
+// The line between two cards. Left to right (or top to bottom on a phone); a line that would run
+// behind the cards of the columns it skips goes around them instead. `path` lines sit a little apart
+// from the ordinary ones so both stay visible. Returns the SVG path and one cubic to hang a label on.
+function curve(from, to, box, nodes, path) {
+  const v = box.vertical, same = v ? to.y === from.y : to.x === from.x, out = c => ({d: 'M' + c[0].join(' ') + 'C' + c.slice(1).map(q => q.join(' ')).join(' '), label: c});
+  if (same) {
+    const o = path ? -8 : 8;
+    if (v) {
+      const y = from.y + H, x1 = from.x + W / 2 + o, x2 = to.x + W / 2 - o, bulge = Math.min(GV - 14, 22 + Math.abs(x2 - x1) * 0.06);
+      return out([[x1, y], [x1, y + bulge], [x2, y + bulge], [x2, y + 2]]);
+    }
+    const x = from.x + W, y1 = from.y + H / 2 + o, y2 = to.y + H / 2 - o, bulge = path ? Math.min(GX - 16, 34 + Math.abs(y2 - y1) * 0.14) : Math.min(GX - 20, 26 + Math.abs(y2 - y1) * 0.12);
+    return out([[x, y1], [x + bulge, y1], [x + bulge, y2], [x + 2, y2]]);
+  }
+  const forward = v ? to.y > from.y : to.x > from.x, shift = path && !forward ? 6 : 0;
+  let c;
+  if (v) {
+    const y1 = forward ? from.y + H : from.y, y2 = forward ? to.y - 2 : to.y + H + 2, x1 = from.x + W / 2 + shift, x2 = to.x + W / 2 + shift, bend = Math.max(24, Math.abs(y2 - y1) / 2) * (forward ? 1 : -1);
+    c = [[x1, y1], [x1, y1 + bend], [x2, y2 - bend], [x2, y2]];
+  } else {
+    const x1 = forward ? from.x + W : from.x, x2 = forward ? to.x - 2 : to.x + W + 2, y1 = from.y + H / 2 + shift, y2 = to.y + H / 2 + shift, bend = Math.max(36, Math.abs(x2 - x1) / 2) * (forward ? 1 : -1);
+    c = [[x1, y1], [x1 + bend, y1], [x2 - bend, y2], [x2, y2]];
+  }
+  if (!forward) return out(c);
+  // The cards strictly between the two ends' columns, and whether the curve would cross one of them.
+  const between = nodes.filter(node => v ? node.y > from.y + H && node.y + H < to.y : node.x > from.x + W && node.x + W < to.x);
+  const hit = point => between.some(node => point[0] > node.x - 4 && point[0] < node.x + W + 4 && point[1] > node.y - 4 && point[1] < node.y + H + 4);
+  if (!between.length || ![...Array(15).keys()].some(i => hit(bezier(c, (i + 1) / 16)))) return out(c);
+  const [x1, y1] = c[0], [x2, y2] = c[3];
+  if (v) {
+    const left = Math.min(...between.map(node => node.x)) - 16, right = Math.max(...between.map(node => node.x + W)) + 16;
+    const xd = lane(box, Math.abs(left - (x1 + x2) / 2) <= Math.abs(right - (x1 + x2) / 2) && left > 12 ? left : right, right);
+    const ya = from.y + H + GV / 2, yb = to.y - GV / 2;
+    return {d: 'M' + x1 + ' ' + y1 + 'C' + x1 + ' ' + (y1 + GV * 0.3) + ' ' + xd + ' ' + (ya - GV * 0.2) + ' ' + xd + ' ' + ya + 'L' + xd + ' ' + yb
+      + 'C' + xd + ' ' + (yb + GV * 0.2) + ' ' + x2 + ' ' + (y2 - GV * 0.3) + ' ' + x2 + ' ' + y2, label: [[xd, ya], [xd, ya], [xd, yb], [xd, yb]]};
+  }
+  const top = Math.min(...between.map(node => node.y)) - 14, low = Math.max(...between.map(node => node.y + H)) + 14;
+  const yd = lane(box, Math.abs(top - (y1 + y2) / 2) <= Math.abs(low - (y1 + y2) / 2) && top > 12 ? top : low, low);
+  const xa = from.x + W + GX / 2, xb = to.x - GX / 2;
+  return {d: 'M' + x1 + ' ' + y1 + 'C' + (x1 + GX * 0.3) + ' ' + y1 + ' ' + (xa - GX * 0.2) + ' ' + yd + ' ' + xa + ' ' + yd + 'L' + xb + ' ' + yd
+    + 'C' + (xb + GX * 0.2) + ' ' + yd + ' ' + (x2 - GX * 0.3) + ' ' + y2 + ' ' + x2 + ' ' + y2, label: [[xa, yd], [xa, yd], [xb, yd], [xb, yd]]};
+}
+// Detours around the same cards run side by side, nine pixels apart, instead of on top of each other.
+function lane(box, at, far) {
+  box.lanes = box.lanes || new Map();
+  const n = box.lanes.get(at) || 0;
+  box.lanes.set(at, n + 1);
+  return at === far ? at + n * 9 : at - n * 9;
+}
+// A point on a cubic curve, for putting a label on its line.
+function bezier(curve, t) {
+  const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, e = t * t * t;
+  return [a * curve[0][0] + b * curve[1][0] + c * curve[2][0] + e * curve[3][0], a * curve[0][1] + b * curve[1][1] + c * curve[2][1] + e * curve[3][1]];
+}
+// Each label sits on its own line, at the first spot that covers no card and no label placed before it;
+// a label with no free spot is left off (the side panel still names every link). Busier links go first.
+const SPOTS = [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78];
+function placeLabels(labels, nodes, dense, svg) {
+  measure.font = '10.5px ' + getComputedStyle(root).getPropertyValue('--mono');
+  const boxes = nodes.map(node => [node.x - 2, node.y - 2, node.x + W + 2, node.y + H + 2]);
+  const taken = [];
+  const free = (box, list) => list.every(other => box[2] <= other[0] || box[0] >= other[2] || box[3] <= other[1] || box[1] >= other[3]);
+  labels.sort((a, b) => b.edge.count - a.edge.count);
+  for (const item of labels) {
+    const width = measure.measureText(item.text).width + 6;
+    for (const t of SPOTS) {
+      const [x, y] = bezier(item.curve, t), box = [x - width / 2, y - 8, x + width / 2, y + 8];
+      if (!free(box, boxes) || (!dense && !free(box, taken))) continue;
+      taken.push(box);
+      item.edge.labelBg = s('rect', {x: box[0], y: y - 7, width: width, height: 14, rx: 3, class: 'edge-label-bg'}, svg);
+      item.edge.labelEl = s('text', {x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'edge-label'}, svg);
+      item.edge.labelEl.textContent = item.text;
+      break;
+    }
+  }
+}
+
 function drawMap() {
   const graph = level();
   stage.replaceChildren();
   if (!graph.nodes.length) { stage.append(h('p', {class: 'note', text: T.empty})); return graph; }
-  const box = layout(graph.nodes, graph.edges, stage.clientWidth);
+  const box = layout(graph.nodes, graph.edges, stage.clientWidth, stage.clientWidth < 600);
   const canvas = h('div', {class: 'canvas'});
   const viewport = h('div', {class: 'viewport'}, [canvas]);
   canvas.style.width = box.width + 'px';
   canvas.style.height = box.height + 'px';
   const apply = () => { canvas.style.transform = 'translate(' + camera.x + 'px,' + camera.y + 'px) scale(' + camera.k + ')'; };
   const fit = () => {
-    const k = Math.max(0.35, Math.min(1, viewport.clientWidth / box.width, viewport.clientHeight / box.height));
-    Object.assign(camera, {k, x: Math.max(0, (viewport.clientWidth - box.width * k) / 2) * (box.width * k < viewport.clientWidth * 0.6 ? 0 : 1), y: 0});
+    const vw = viewport.clientWidth, vh = viewport.clientHeight, narrow = vw < 600;
+    const k = Math.max(narrow ? 0.62 : 0.35, Math.min(1, vw / box.width, vh / box.height));
+    const x = (vw - box.width * k) / 2;
+    Object.assign(camera, {k, x: box.vertical ? x : Math.max(0, x), y: Math.max(0, (vh - box.height * k) / 2)});
     apply();
   };
   const zoomAt = (factor, cx, cy) => {
@@ -415,36 +897,66 @@ function drawMap() {
   viewport.append(h('div', {class: 'zoom'}, [
     h('button', {type: 'button', 'aria-label': T.zoomout, title: T.zoomout, text: '−', on: {click: () => mapKeys['-']()}}),
     h('button', {type: 'button', 'aria-label': T.zoomin, title: T.zoomin, text: '+', on: {click: () => mapKeys['+']()}}),
-    h('button', {type: 'button', title: T.fit, text: T.fit, on: {click: fit}})]));
+    h('button', {type: 'button', title: T.fit, text: T.fit, on: {click: fit}}),
+    h('span', {class: 'sep'}), exportControl()]));
+  viewport.append(toast);
   const svg = s('svg', {width: box.width, height: box.height}, canvas);
   for (const status of ['verified', 'inferred', 'cited']) {
     const marker = s('marker', {id: 'a-' + status, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto'}, svg);
     s('path', {d: 'M0 0L8 4L0 8z', class: 'arrow', 'data-status': status}, marker);
   }
-  for (const edge of graph.edges) {
-    const from = box.byId.get(edge.from), to = box.byId.get(edge.to);
-    let d, lx, ly;
-    if (to.x === from.x) {
-      const x = from.x + W, y1 = from.y + H / 2 + 8, y2 = to.y + H / 2 - 8, bulge = Math.min(GX - 20, 26 + Math.abs(y2 - y1) * 0.12);
-      d = 'M' + x + ' ' + y1 + 'C' + (x + bulge) + ' ' + y1 + ' ' + (x + bulge) + ' ' + y2 + ' ' + (x + 2) + ' ' + y2;
-      lx = x + bulge; ly = (y1 + y2) / 2;
-    } else {
-      const x1 = from.x + W, y1 = from.y + H / 2, x2 = to.x - 2, y2 = to.y + H / 2, bend = Math.max(36, (x2 - x1) / 2);
-      d = 'M' + x1 + ' ' + y1 + 'C' + (x1 + bend) + ' ' + y1 + ' ' + (x2 - bend) + ' ' + y2 + ' ' + x2 + ' ' + y2;
-      lx = (x1 + x2) / 2; ly = (y1 + y2) / 2 - 5;
-    }
-    edge.el = s('path', {class: 'edge' + (to.x === from.x ? ' loop' : ''), 'data-status': edge.status, d, 'marker-end': 'url(#a-' + edge.status + ')'}, svg);
-    if (edge.label) s('text', {x: lx, y: ly, 'text-anchor': 'middle', class: 'edge-label'}, svg).textContent = edge.label;
+  for (const status of STATUS_NAMES) {
+    const marker = s('marker', {id: 'p-' + status, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 9, markerHeight: 9, markerUnits: 'userSpaceOnUse', orient: 'auto'}, svg);
+    s('path', {d: 'M0 0L8 4L0 8z', class: 'arrow', 'data-status': status === 'verified' ? 'verified' : 'inferred'}, marker);
   }
+  const dense = graph.edges.length > 40 || graph.edges.length > graph.nodes.length * 2.5;
+  const labels = [];
+  for (const edge of graph.edges) {
+    const from = box.byId.get(edge.from), to = box.byId.get(edge.to), line = curve(from, to, box, graph.nodes, false);
+    const loop = box.vertical ? to.y === from.y : to.x === from.x;
+    edge.el = s('path', {class: 'edge' + (loop ? ' loop' : ''), 'data-status': edge.status, d: line.d, 'marker-end': 'url(#a-' + edge.status + ')'}, svg);
+    const text = edgeText(edge, false);
+    if (text) labels.push({edge, text, curve: line.label});
+  }
+  placeLabels(labels, graph.nodes, dense, svg);
+  if (graph.path) {
+    canvas.classList.add('pathmode');
+    for (const edge of graph.path.edges.values()) {
+      const from = box.byId.get(edge.from), to = box.byId.get(edge.to), status = STATUS_NAMES[edge.status];
+      if (!from || !to) continue;
+      s('path', {class: 'edge path', 'data-status': status, d: curve(from, to, box, graph.nodes, true).d, 'marker-end': 'url(#p-' + status + ')'}, svg);
+    }
+  }
+  const lit = (edge, on) => { edge.el.classList.toggle('on', on); if (edge.labelEl) { edge.labelEl.classList.toggle('on', on); edge.labelBg.classList.toggle('on', on); } };
   for (const node of graph.nodes) {
-    const card = h('button', {type: 'button', class: 'card', 'data-type': node.type, 'data-kind': node.part ? node.part.kind : null, 'data-folder': node.part && node.part.folder ? 'true' : null, 'aria-pressed': String(state.sel === node.id), title: node.path || node.label}, [
-      h('strong', {text: node.label}), node.sub ? h('span', {text: node.sub}) : null, node.path ? h('span', {class: 'mono', text: node.path}) : null]);
+    const icon = iconFor(node);
+    const card = h('button', {type: 'button', class: 'card' + (icon ? ' has-icon' : ''), 'data-type': node.type, 'data-kind': node.part ? node.part.kind : null, 'data-folder': node.part && node.part.folder ? 'true' : null, 'aria-pressed': String(state.sel === node.id), title: node.path || node.label}, [
+      icon ? kindIcon(icon) : null, h('strong', {text: node.label}), node.sub ? h('span', {text: node.sub}) : null, node.path ? h('span', {class: 'mono', text: node.path}) : null]);
+    const onPath = graph.path && graph.path.cards.get(node.id);
+    if (onPath) {
+      card.classList.add('onpath');
+      if (onPath.seed) card.classList.add('seed');
+      if (onPath.cols.size) card.append(h('span', {class: 'colbadge', text: colCount(onPath.cols.size)}));
+      else if (graph.path.reach && node.type !== 'file' && onPath.files.size) card.append(h('span', {class: 'colbadge', text: counted('r_files', onPath.files.size)}));
+    }
+    const marks = [];
+    if (!onPath && graph.changed.has(node.id)) {
+      card.classList.add('changed');
+      marks.push(node.type === 'file' ? T.changed : T.changed + ' ' + graph.changed.get(node.id));
+    }
+    if (!onPath && graph.hot.has(node.id)) {
+      card.classList.add('hot');
+      const ranks = graph.hot.get(node.id);
+      marks.push(node.type === 'file' ? fill(T.h_rank, {n: ranks[0]}) : counted('h_count', ranks.length));
+    }
+    if (marks.length) card.append(h('span', {class: 'colbadge', text: marks.join(' · ')}));
     card.style.left = node.x + 'px';
     card.style.top = node.y + 'px';
     const light = on => {
+      if (graph.path) return;
       canvas.classList.toggle('dim', on);
       for (const other of graph.nodes) other.el.classList.toggle('on', on && (other === node || node.near.includes(other)));
-      for (const edge of graph.edges) edge.el.classList.toggle('on', on && (edge.from === node.id || edge.to === node.id));
+      for (const edge of graph.edges) lit(edge, on && (edge.from === node.id || edge.to === node.id));
     };
     card.addEventListener('mouseenter', () => light(true));
     card.addEventListener('mouseleave', () => { light(false); const kept = graph.nodes.find(item => item.id === state.sel); if (kept && kept.el) kept.el.dispatchEvent(new Event('mouseenter')); });
@@ -454,31 +966,403 @@ function drawMap() {
     canvas.append(card);
   }
   // Many links at once: draw them faint, hide the loops inside a column, and bring out one card's links at a time.
-  const dense = graph.edges.length > 40 || graph.edges.length > graph.nodes.length * 2.5;
   canvas.classList.toggle('dense', dense);
   const chosen = graph.nodes.find(node => node.id === state.sel);
   const mark = node => {
+    if (graph.path) return;
     canvas.classList.toggle('dim', !!node);
     for (const other of graph.nodes) other.el.classList.toggle('on', !!node && (other === node || node.near.includes(other)));
-    for (const edge of graph.edges) edge.el.classList.toggle('on', !!node && (edge.from === node.id || edge.to === node.id));
+    for (const edge of graph.edges) lit(edge, !!node && (edge.from === node.id || edge.to === node.id));
   };
   mark(chosen);
   canvas.addEventListener('mouseleave', () => mark(chosen));
-  stage.append(viewport, h('div', {class: 'legend'}, [
+  stage.append(viewport, graph.path ? h('div', {class: 'legend'}, [
+    h('span', {}, [h('i', {'data-status': 'path'}), document.createTextNode(T.p_verified)]),
+    h('span', {}, [h('i', {'data-status': 'pathweak'}), document.createTextNode(T.p_inferred)]),
+    h('span', {text: graph.path.reach ? T.direction : T.p_direction})]) : h('div', {class: 'legend'}, [
     h('span', {}, [h('i', {'data-status': 'verified'}), document.createTextNode(T.verified)]),
     h('span', {}, [h('i', {'data-status': 'inferred'}), document.createTextNode(T.inferred)]),
     h('span', {}, [h('i', {'data-status': 'cited'}), document.createTextNode(T.cited)]),
+    h('span', {text: T.direction}),
     h('span', {text: dense ? T.densehint : T.hint})]));
-  if (camera.at !== state.at) { camera.at = state.at; fit(); } else apply();
+  if (camera.at !== state.at || camera.vertical !== box.vertical) { camera.at = state.at; camera.vertical = box.vertical; fit(); } else apply();
+  shown = {graph, box, canvas, svg};
   return graph;
+}
+
+// Export: the view on screen, redrawn as one standalone SVG from the layout (not a screenshot), so it
+// stays sharp in a PR or a README. PNG goes through a canvas at up to twice the size.
+let shown = null;
+const toast = h('div', {class: 'toast', role: 'status', hidden: ''});
+function say(text) {
+  toast.textContent = text;
+  toast.hidden = false;
+  clearTimeout(say.timer);
+  say.timer = setTimeout(() => { toast.hidden = true; }, 3200);
+}
+function exportControl() {
+  const menu = h('div', {class: 'exportmenu', hidden: '', role: 'menu'}, [
+    h('button', {type: 'button', role: 'menuitem', text: T.x_svg, on: {click: () => { menu.hidden = true; saveSVG(); }}}),
+    h('button', {type: 'button', role: 'menuitem', text: T.x_png, on: {click: () => { menu.hidden = true; savePNG(false); }}}),
+    h('button', {type: 'button', role: 'menuitem', text: T.x_copy, on: {click: () => { menu.hidden = true; savePNG(true); }}}),
+    h('button', {type: 'button', role: 'menuitem', text: T.x_card, title: T.x_cardhint, on: {click: () => { menu.hidden = true; saveCard(); }}})]);
+  const button = h('button', {type: 'button', title: T.x_title, 'aria-haspopup': 'menu', text: T.x_button, on: {click: () => { menu.hidden = !menu.hidden; }}});
+  return h('span', {class: 'xwrap'}, [button, menu]);
+}
+addEventListener('pointerdown', event => {
+  for (const menu of document.querySelectorAll('.exportmenu:not([hidden])')) if (!menu.parentNode.contains(event.target)) menu.hidden = true;
+});
+function slug(text) {
+  return String(text).toLowerCase().replace(/[^a-z0-9._]+/g, '-').split('-').filter(Boolean).join('-').slice(0, 60) || 'map';
+}
+function exportName(ext) {
+  const repo = D.repo || {}, bits = ['arche', slug(D.project.name)];
+  bits.push(state.at ? slug(state.at) : 'top');
+  if (shown && shown.graph.path && state.col) bits.push('col', slug(state.col === '~pr' ? 'change' : state.col), state.dir);
+  else if (shown && shown.graph.path && state.reach) bits.push(state.rdir, state.reach === '~pr' ? 'change' : slug(reachLabel(state.reach)));
+  if (repo.commit) bits.push(String(repo.commit).slice(0, 7));
+  return bits.join('-') + '.' + ext;
+}
+const measure = document.createElement('canvas').getContext('2d');
+function clip(text, font, room) {
+  measure.font = font;
+  if (measure.measureText(text).width <= room) return text;
+  let low = 0, high = text.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (measure.measureText(text.slice(0, mid) + '…').width <= room) low = mid; else high = mid - 1;
+  }
+  return text.slice(0, low) + '…';
+}
+function paint(from, to, keys) {
+  const look = getComputedStyle(from);
+  for (const [prop, attr] of keys) {
+    const value = look.getPropertyValue(prop);
+    if (value && value !== 'none' && value !== 'normal') to.setAttribute(attr || prop, value);
+  }
+  return look;
+}
+const LINE_LOOK = [['stroke'], ['stroke-width'], ['stroke-dasharray'], ['opacity'], ['fill']];
+const TEXT_LOOK = [['fill'], ['stroke'], ['stroke-width'], ['paint-order'], ['stroke-linejoin'], ['opacity'], ['font-family'], ['font-size'], ['font-weight']];
+function buildSVG() {
+  const {graph, box, svg} = shown, root = getComputedStyle(document.documentElement);
+  const color = name => root.getPropertyValue('--' + name).trim();
+  const width = Math.max(box.width, 520);
+  const keys = shown.graph.path ? [[T.p_verified, color('accent'), 'none'], [T.p_inferred, color('warn'), '7 5'], [T.p_direction]]
+    : [[T.verified, color('accent'), 'none'], [T.inferred, color('warn'), '7 5'], [T.cited, color('c2'), 'none'], [T.direction]];
+  // Lay the legend out first, wrapping where the picture ends, so the footer is as tall as it needs.
+  measure.font = '12px ' + root.getPropertyValue('--sans');
+  const placed = [];
+  let x = PAD, row = 0;
+  for (const [label, stroke, dash] of keys) {
+    const room = (stroke ? 28 : 0) + measure.measureText(label).width;
+    if (x > PAD && x + room > width - PAD) { x = PAD; row += 1; }
+    placed.push({label, stroke, dash, x, row});
+    x += room + 18;
+  }
+  const height = box.height + 46 + (row + 1) * 20;
+  const out = document.createElementNS(SVG, 'svg');
+  for (const [key, value] of [['xmlns', SVG], ['width', width], ['height', height], ['viewBox', '0 0 ' + width + ' ' + height], ['font-family', root.getPropertyValue('--sans').trim()]]) out.setAttribute(key, value);
+  s('rect', {width, height, fill: color('sunken')}, out);
+  const defs = s('defs', {}, out);
+  for (const marker of svg.querySelectorAll('marker')) {
+    const copy = marker.cloneNode(true);
+    const shape = marker.querySelector('path');
+    paint(shape, copy.querySelector('path'), [['fill']]);
+    defs.append(copy);
+  }
+  for (const item of svg.querySelectorAll('path.edge, rect.edge-label-bg, text.edge-label')) {
+    const look = getComputedStyle(item);
+    if (look.display === 'none' || Number(look.opacity) < 0.04) continue;
+    const copy = item.cloneNode(true);
+    copy.removeAttribute('class');
+    paint(item, copy, item.tagName === 'text' ? TEXT_LOOK : LINE_LOOK);
+    if (item.tagName === 'path') copy.setAttribute('fill', 'none');
+    out.append(copy);
+  }
+  for (const node of graph.nodes) {
+    const card = node.el, look = getComputedStyle(card), group = s('g', {opacity: look.opacity}, out);
+    const dashed = look.borderTopStyle === 'dashed', ring = look.boxShadow && look.boxShadow !== 'none';
+    const fillColor = look.backgroundColor === 'rgba(0, 0, 0, 0)' ? 'none' : look.backgroundColor;
+    if (ring) s('rect', {x: node.x - 2, y: node.y - 2, width: W + 4, height: H + 4, rx: 10, fill: 'none', stroke: color('accent'), 'stroke-width': 2}, group);
+    s('rect', {x: node.x + 0.5, y: node.y + 0.5, width: W - 1, height: H - 1, rx: 8, fill: fillColor, stroke: look.borderTopColor, 'stroke-width': 1, 'stroke-dasharray': dashed ? '4 3' : 'none'}, group);
+    const edgeWidth = parseFloat(look.borderLeftWidth);
+    if (edgeWidth > 1) s('rect', {x: node.x, y: node.y + 3, width: edgeWidth, height: H - 6, rx: 1, fill: look.borderLeftColor}, group);
+    for (const child of card.children) {
+      if (child.classList.contains('kicon')) {
+        const mark = s('g', {transform: 'translate(' + (node.x + child.offsetLeft) + ' ' + (node.y + child.offsetTop) + ') scale(0.75)', fill: 'none',
+          stroke: getComputedStyle(child).color, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, group);
+        s('path', {d: ICONS[child.dataset.icon]}, mark);
+        continue;
+      }
+      const text = child.textContent;
+      if (!text) continue;
+      const style = getComputedStyle(child), font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+      const badge = child.classList.contains('colbadge');
+      const room = badge ? W : W - child.offsetLeft - 10;
+      const line = s('text', {x: node.x + child.offsetLeft, y: node.y + child.offsetTop + child.offsetHeight / 2, 'dominant-baseline': 'central',
+        fill: style.color, 'font-family': style.fontFamily, 'font-size': style.fontSize, 'font-weight': style.fontWeight}, group);
+      line.textContent = clip(text, font, room);
+    }
+  }
+  const base = box.height + 14, foot = s('g', {'font-size': 12, fill: color('muted')}, out);
+  s('line', {x1: 0, x2: width, y1: box.height, y2: box.height, stroke: color('line')}, foot);
+  const repo = D.repo || {};
+  const head = s('text', {x: PAD, y: base + 12, fill: color('ink'), 'font-weight': 600}, foot);
+  head.textContent = [D.project.name, repo.commit ? String(repo.commit).slice(0, 7) + (repo.dirty ? '+' : '') : null, 'arche ' + D.arche_version].filter(Boolean).join(' · ');
+  for (const item of placed) {
+    const y = base + 32 + item.row * 20;
+    if (item.stroke) s('line', {x1: item.x, x2: item.x + 22, y1: y, y2: y, stroke: item.stroke, 'stroke-width': 2, 'stroke-dasharray': item.dash}, foot);
+    const text = s('text', {x: item.x + (item.stroke ? 28 : 0), y, 'dominant-baseline': 'central'}, foot);
+    text.textContent = item.label;
+  }
+  return {text: '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(out), width, height};
+}
+function download(blob, name) {
+  const url = URL.createObjectURL(blob), link = h('a', {href: url, download: name});
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+function saveSVG() {
+  if (!shown) return;
+  const name = exportName('svg');
+  download(new Blob([buildSVG().text], {type: 'image/svg+xml'}), name);
+  say(fill(T.x_saved, {f: name}));
+}
+function savePNG(copy) {
+  if (!shown) return;
+  const drawn = buildSVG(), url = URL.createObjectURL(new Blob([drawn.text], {type: 'image/svg+xml'}));
+  // Browsers cap a canvas near 16k px a side; big maps come out smaller rather than not at all.
+  const scale = Math.max(0.25, Math.min(2, 16000 / drawn.width, 16000 / drawn.height, Math.sqrt(1.2e8 / (drawn.width * drawn.height))));
+  const image = new Image();
+  const fail = () => { URL.revokeObjectURL(url); say(T.x_failed); };
+  image.onerror = fail;
+  image.onload = () => {
+    try {
+      const board = document.createElement('canvas');
+      board.width = Math.round(drawn.width * scale);
+      board.height = Math.round(drawn.height * scale);
+      const pen = board.getContext('2d');
+      pen.scale(scale, scale);
+      pen.drawImage(image, 0, 0, drawn.width, drawn.height);
+      URL.revokeObjectURL(url);
+      const made = new Promise((resolve, reject) => board.toBlob(blob => blob ? resolve(blob) : reject(new Error('empty')), 'image/png'));
+      if (copy) {
+        if (!navigator.clipboard || typeof ClipboardItem === 'undefined') { say(T.x_nocopy); return; }
+        navigator.clipboard.write([new ClipboardItem({'image/png': made})]).then(() => say(T.x_copied), () => say(T.x_nocopy));
+      } else {
+        const name = exportName('png');
+        made.then(blob => { download(blob, name); say(fill(T.x_saved, {f: name})); }, fail);
+      }
+    } catch (error) { fail(); }
+  };
+  image.src = url;
+}
+
+// Share card: the view on screen in a 1200×630 frame (the size link previews use) beside the project's
+// name, its summary and what the scan counted. Colours follow the theme on screen; text stays relative.
+const CARD = {width: 1200, height: 630};
+function wrapText(text, font, room, most) {
+  measure.font = font;
+  const lines = [''];
+  for (const word of String(text).split(/\s+/).filter(Boolean)) {
+    const last = lines[lines.length - 1], next = last ? last + ' ' + word : word;
+    if (!last || measure.measureText(next).width <= room) lines[lines.length - 1] = next;
+    else if (lines.length < most) lines.push(word);
+    else { lines[most - 1] = clip(next, font, room); break; }
+  }
+  return lines.map(line => clip(line, font, room));
+}
+function cardFacts() {
+  const facts = [[D.parts.filter(part => !part.folder && !part.loose).length, T.c_parts], [D.stats.files, T.c_files]];
+  const columns = C ? C.ids.filter(id => id.startsWith('col:')).length : 0;
+  if (columns) facts.push([columns, T.c_columns]);
+  if (D.stats.routes) facts.push([D.stats.routes, T.c_routes]);
+  facts.push([D.file_links.filter(link => link[2] === 'verified').length, T.c_links]);
+  return facts.slice(0, 4);
+}
+// A wide map gets the full width under the title; a tall one sits beside it.
+function cardLayout(ratio) {
+  return ratio > 1.9
+    ? {room: 640, name: 116, summary: 156, text: 18, lead: 26, lines: 3, facts: [744, 96, 200, 70], panel: {x: 40, y: 236, width: 1120, height: 352}}
+    : {room: 352, name: 172, summary: 218, text: 19, lead: 29, lines: 5, facts: [56, 432, 184, 78], panel: {x: 448, y: 36, width: 716, height: 552}};
+}
+function buildCard() {
+  const map = buildSVG(), root = getComputedStyle(document.documentElement);
+  const color = name => root.getPropertyValue('--' + name).trim();
+  const sans = root.getPropertyValue('--sans').trim(), mono = root.getPropertyValue('--mono').trim();
+  const {width, height} = CARD, left = 56, base = height - 22, look = cardLayout(map.width / shown.box.height);
+  const out = document.createElementNS(SVG, 'svg');
+  for (const [key, value] of [['xmlns', SVG], ['width', width], ['height', height], ['viewBox', '0 0 ' + width + ' ' + height], ['font-family', sans]]) out.setAttribute(key, value);
+  s('rect', {width, height, fill: color('bg')}, out);
+  const brand = s('g', {transform: 'translate(' + left + ' 40)'}, out);
+  const arch = s('g', {transform: 'scale(1.1)', fill: 'none', stroke: color('accent'), 'stroke-width': 2, 'stroke-linecap': 'round'}, brand);
+  s('path', {d: 'M3 20V12a9 9 0 0 1 18 0v8'}, arch);
+  s('path', {d: 'M8 20v-7a4 4 0 0 1 8 0v7'}, arch);
+  const word = s('text', {x: 38, y: 19, fill: color('ink'), 'font-size': 14, 'font-weight': 600, 'letter-spacing': 3}, brand);
+  word.textContent = 'ARCHE';
+  // The project name: the largest size that fits, clipped only at the smallest.
+  let size = 46;
+  measure.font = '700 ' + size + 'px ' + mono;
+  while (size > 24 && measure.measureText(D.project.name).width > look.room) { size -= 4; measure.font = '700 ' + size + 'px ' + mono; }
+  const name = s('text', {x: left, y: look.name, fill: color('ink'), 'font-family': mono, 'font-size': size, 'font-weight': 700}, out);
+  name.textContent = clip(D.project.name, '700 ' + size + 'px ' + mono, look.room);
+  const summary = D.project.summary || fill(T.scanned, {n: D.stats.files});
+  wrapText(summary, '400 ' + look.text + 'px ' + sans, look.room, look.lines).forEach((line, i) => {
+    s('text', {x: left, y: look.summary + i * look.lead, fill: color('ink'), 'font-size': look.text, opacity: 0.82}, out).textContent = line;
+  });
+  const [fx, fy, fw, fh] = look.facts;
+  cardFacts().forEach(([value, label], i) => {
+    const x = fx + (i % 2) * fw, y = fy + Math.floor(i / 2) * fh;
+    s('text', {x, y, fill: color('accent'), 'font-size': 34, 'font-weight': 700}, out).textContent = Number(value).toLocaleString('en-US');
+    s('text', {x, y: y + 24, fill: color('muted'), 'font-size': 13}, out).textContent = clip(label, '400 13px ' + sans, fw - 12);
+  });
+  const repo = D.repo || {};
+  const foot = s('text', {x: left, y: base, 'dominant-baseline': 'central', fill: color('muted'), 'font-family': mono, 'font-size': 12}, out);
+  foot.textContent = [repo.commit ? String(repo.commit).slice(0, 7) + (repo.dirty ? '+' : '') : null, 'arche ' + D.arche_version].filter(Boolean).join(' · ');
+  // The map, cut above its own footer and scaled to fit the panel.
+  const panel = look.panel;
+  s('rect', {x: panel.x, y: panel.y, width: panel.width, height: panel.height, rx: 14, fill: color('sunken'), stroke: color('line')}, out);
+  let top = panel.y + 16;
+  if (state.at) {
+    const where = (parts.get(state.at) || {label: state.at}).label;
+    s('text', {x: panel.x + 24, y: panel.y + 30, fill: color('muted'), 'font-size': 13, 'font-weight': 600}, out).textContent = clip(where, '600 13px ' + sans, panel.width - 48);
+    top = panel.y + 44;
+  }
+  // One pixel short of the layout's height leaves out the rule above the picture's own footer.
+  const room = {width: panel.width - 32, height: panel.y + panel.height - 16 - top}, tall = shown.box.height - 1;
+  const scale = Math.min(room.width / map.width, room.height / tall);
+  const frame = {width: map.width * scale, height: tall * scale};
+  frame.x = panel.x + 16 + (room.width - frame.width) / 2;
+  frame.y = top + (room.height - frame.height) / 2;
+  s('rect', frame, s('clipPath', {id: 'card-map'}, s('defs', {}, out)));
+  const picture = document.importNode(new DOMParser().parseFromString(map.text, 'image/svg+xml').documentElement, true);
+  for (const [key, value] of [...Object.entries(frame), ['viewBox', '0 0 ' + map.width + ' ' + tall]]) picture.setAttribute(key, value);
+  s('g', {'clip-path': 'url(#card-map)'}, out).append(picture);
+  // The line legend, right-aligned under the panel.
+  measure.font = '400 12px ' + sans;
+  const keys = [[T.p_verified, color('accent'), 'none'], [T.p_inferred, color('warn'), '7 5'], [T.k_cited, color('c2'), 'none']];
+  let x = panel.x + panel.width - keys.reduce((sum, key) => sum + 48 + measure.measureText(key[0]).width, -20);
+  for (const [label, stroke, dash] of keys) {
+    s('line', {x1: x, x2: x + 22, y1: base, y2: base, stroke, 'stroke-width': 2, 'stroke-dasharray': dash}, out);
+    s('text', {x: x + 28, y: base, 'dominant-baseline': 'central', fill: color('muted'), 'font-size': 12}, out).textContent = label;
+    x += 48 + measure.measureText(label).width;
+  }
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(out);
+}
+function saveCard() {
+  if (!shown) return;
+  let text;
+  try { text = buildCard(); } catch (error) { say(T.x_failed); return; }
+  const url = URL.createObjectURL(new Blob([text], {type: 'image/svg+xml'})), image = new Image();
+  const fail = () => { URL.revokeObjectURL(url); say(T.x_failed); };
+  image.onerror = fail;
+  image.onload = () => {
+    try {
+      const board = document.createElement('canvas');
+      board.width = CARD.width;
+      board.height = CARD.height;
+      board.getContext('2d').drawImage(image, 0, 0, CARD.width, CARD.height);
+      URL.revokeObjectURL(url);
+      const name = exportName('png').replace(/^arche-/, 'arche-card-');
+      board.toBlob(blob => { if (!blob) { say(T.x_failed); return; } download(blob, name); say(fill(T.x_saved, {f: name})); }, 'image/png');
+    } catch (error) { fail(); }
+  };
+  image.src = url;
 }
 
 let mapKeys = {};
 function list(title, items) {
   return items.length ? [h('h3', {text: title + ' ' + items.length}), h('ul', {}, items.map(item => h('li', {}, [item])))] : [];
 }
+function colCount(n) { return n === 1 ? T.p_col1 : fill(T.p_cols, {n: n}); }
+function columnEvidence(edge) {
+  if (edge[4] < 0) return null;
+  const file = D.files[edge[4]], label = file.path + (edge[5] ? ':' + edge[5] : '');
+  const link = h('a', {href: D.report + '#file-' + edge[4], class: 'mono', text: label});
+  const edit = editorLink(file.path, edge[5] || 1);
+  return edit ? h('span', {}, [link, document.createTextNode(' · '), edit]) : link;
+}
+// The files a card reaches, nearest first, grouped by the part they belong to.
+function reachButtons(id) {
+  return h('div', {class: 'reach'}, [
+    h('button', {type: 'button', text: T.r_impact, title: T.r_impacthint, on: {click: () => go({reach: id, rdir: 'impact', sel: null})}}),
+    h('button', {type: 'button', text: T.r_deps, title: T.r_depshint, on: {click: () => go({reach: id, rdir: 'deps', sel: null})}})]);
+}
+function drawReachPanel(path) {
+  const entries = [...path.found].sort((a, b) => a[1].depth - b[1].depth || (D.files[a[0]].path < D.files[b[0]].path ? -1 : 1));
+  const byPart = new Map();
+  for (const [file] of entries) { const key = D.files[file].part || ''; byPart.set(key, (byPart.get(key) || 0) + 1); }
+  const verified = entries.filter(item => item[1].status === 2).length;
+  const out = [h('h2', {text: reachLabel(state.reach)}), h('p', {class: 'muted', text: state.reach === '~pr' ? counted('r_prseeds', path.seeds.length)
+    : path.seeds.length > 1 ? counted('r_seeds', path.seeds.length) : D.files[path.seeds[0]].path}),
+    h('div', {class: 'dirs'}, [['impact', T.r_impact], ['deps', T.r_deps]].map(([rdir, text]) =>
+      h('button', {type: 'button', 'aria-pressed': String(state.rdir === rdir), text, on: {click: () => go({rdir})}}))),
+    h('p', {class: 'muted', text: state.rdir === 'deps' ? T.r_depshint : T.r_impacthint})];
+  if (!entries.length) out.push(h('p', {text: state.rdir === 'deps' ? T.r_nodeps : T.r_noimpact}));
+  else {
+    out.push(h('div', {class: 'row'}, [h('span', {class: 'badge', text: counted('r_files', entries.length)}),
+      h('span', {class: 'badge', text: T.p_verified + ' ' + verified}),
+      entries.length - verified ? h('span', {class: 'badge', 'data-tone': 'warn', text: T.p_inferred + ' ' + (entries.length - verified)}) : null]));
+    out.push(h('h3', {text: T.r_parts}), h('ul', {}, [...byPart].sort((a, b) => b[1] - a[1]).map(([key, n]) => h('li', {}, [parts.has(key) ? h('button', {type: 'button', class: 'link', text: chain(key).reverse().map(partLabel).join(' / '), on: {click: () => go({at: parts.get(key).parent || '', sel: 'p:' + key})}}) : partButton(key), h('span', {class: 'muted', text: ' · ' + n})]))));
+    out.push(h('h3', {text: T.r_list}), h('ol', {class: 'steps-col'}, entries.slice(0, 200).map(([file, entry]) => {
+      const item = D.files[file], via = [...entry.links][0], from = state.rdir === 'deps' ? via[0] : via[1];
+      return h('li', {}, [
+        h('div', {}, [h('a', {href: D.report + '#file-' + file, class: 'mono', text: item.path}), document.createTextNode(' '),
+          h('span', {class: 'badge', 'data-tone': entry.status === 2 ? null : 'warn', text: entry.status === 2 ? T.p_verified : T.p_inferred})]),
+        h('div', {class: 'muted'}, [document.createTextNode(counted('r_hop', entry.depth) + ' · ' + (state.rdir === 'deps' ? '← ' : '→ ') + D.files[from].path)])]);
+    })));
+    if (entries.length > 200) out.push(h('p', {class: 'muted', text: '+' + (entries.length - 200)}));
+  }
+  out.push(h('p', {class: 'muted', text: T.r_note}), h('button', {type: 'button', class: 'enter', text: T.r_off, on: {click: () => go({reach: null})}}));
+  panel.append(...out.filter(Boolean));
+}
+function drawPathPanel(path) {
+  const title = state.col === '~pr' ? fill(T.p_pr, {n: path.seeds.length}) : state.col;
+  const count = status => [...path.walk.affected.values()].filter(entry => entry.status === status).length;
+  const out = [h('h2', {text: title}),
+    h('div', {class: 'dirs'}, [['down', T.p_down], ['up', T.p_up]].map(([dir, text]) =>
+      h('button', {type: 'button', 'aria-pressed': String(state.dir === dir), text, on: {click: () => go({dir})}}))),
+    path.walk.affected.size ? h('div', {class: 'row'}, [h('span', {class: 'badge', text: colCount(path.walk.affected.size)}),
+      h('span', {class: 'badge', text: T.p_verified + ' ' + count(2)}),
+      count(1) + count(0) ? h('span', {class: 'badge', 'data-tone': 'warn', text: T.p_inferred + ' ' + (count(1) + count(0))}) : null,
+      path.walk.truncated ? h('span', {class: 'badge', 'data-tone': 'bad', text: T.p_cut}) : null]) : null];
+  if (state.col === '~pr') out.push(h('p', {class: 'muted', text: path.seeds.map(colName).join(', ')}));
+  const entries = [...path.walk.affected].sort((a, b) => a[1].depth - b[1].depth || (C.ids[a[0]] < C.ids[b[0]] ? -1 : 1));
+  if (!entries.length) out.push(h('p', {text: path.up ? T.p_noneup : T.p_none}));
+  const step = ([id, entry]) => {
+    const edge = entry.edges.find(item => item[3] === entry.status) || entry.edges[0];
+    const other = path.up ? edge[1] : edge[0];
+    return h('li', {}, [
+      h('div', {}, [h('button', {type: 'button', class: 'link mono', text: colName(id), on: {click: () => go({col: colName(id)})}}),
+        document.createTextNode(' '), h('span', {class: 'badge', 'data-tone': entry.status === 2 ? null : 'warn', text: entry.status === 2 ? T.p_verified : T.p_inferred})]),
+      h('div', {class: 'muted'}, [document.createTextNode((path.up ? '→ ' : '← ') + colName(other) + ' · ' + [...entry.kinds].sort().join(', '))]),
+      edge[6] >= 0 ? h('div', {}, [h('code', {text: C.exprs[edge[6]]})]) : null,
+      h('div', {}, [columnEvidence(edge)])]);
+  };
+  if (entries.length) out.push(h('h3', {text: path.up ? T.p_from : T.p_reach}), h('ol', {class: 'steps-col'}, entries.slice(0, 200).map(step)));
+  const used = [...path.walk.used_by].sort((a, b) => (C.ids[a[0]] < C.ids[b[0]] ? -1 : 1));
+  if (used.length) out.push(h('h3', {text: T.p_used}), h('ul', {class: 'steps-col'}, used.map(([id, entry]) => h('li', {}, [
+    h('code', {text: colName(id)}), h('span', {class: 'muted', text: ' · ' + [...entry.kinds].sort().join(', ')}), h('div', {}, [columnEvidence(entry.edges[0])])]))));
+  if (path.outside.size) out.push(h('h3', {text: T.p_outside}), h('p', {class: 'mono', text: [...path.outside].sort().join(', ')}));
+  out.push(h('p', {class: 'muted', text: T.p_note}), h('button', {type: 'button', class: 'enter', text: T.p_off, on: {click: () => go({col: null})}}));
+  panel.append(...out.filter(Boolean));
+}
+// Without a written summary, the top of the panel says what the scan read, by language.
+function scanned() {
+  const counts = new Map();
+  for (const file of D.files) counts.set(file.lang, (counts.get(file.lang) || 0) + 1);
+  const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 4).map(item => langName(item[0]) + ' ' + item[1]);
+  return fill(T.scanned, {n: D.files.length}) + (top.length ? ' · ' + top.join(' · ') : '');
+}
 function drawPanel(graph) {
   panel.replaceChildren();
+  const walked = columnPath();
+  if (walked) { drawPathPanel(walked); return; }
+  const reached = reachPath();
+  if (reached) { drawReachPanel(reached); return; }
   const node = graph && graph.nodes.find(item => item.id === state.sel);
   const part = node ? node.part : parts.get(state.at);
   const out = [];
@@ -487,32 +1371,49 @@ function drawPanel(graph) {
     out.push(h('h2', {text: file.name || file.path.slice(file.path.lastIndexOf('/') + 1)}), h('p', {class: 'mono muted', text: file.path}),
       h('p', {text: file.description || T.undescribed}),
       h('div', {class: 'row'}, [h('span', {class: 'badge', text: file.lang}), h('span', {class: 'badge', text: file.lines + ' ' + T.lines}), h('span', {class: 'badge', text: file.symbols + ' ' + T.symbols})]),
-      h('a', {class: 'enter', href: D.report + '#file-' + file.index, text: T.open}), D.editor ? h('p', {}, [editorLink(file.path, 1)]) : null);
+      h('a', {class: 'enter', href: D.report + '#file-' + file.index, text: T.open}), D.editor ? h('p', {}, [editorLink(file.path, 1)]) : null, reachButtons(node.id),
+      tfOfFile.has(file.index) ? h('div', {class: 'reach'}, [h('button', {type: 'button', text: T.tf_show, on: {click: () => tfGoto(tfOfFile.get(file.index))}})]) : null);
+    out.push(...list(T.tf_dags, DAGS.flatMap((dag, d) => dag.file === file.index ? [tfDagLink(d, null)] : dag.tasks.flatMap((task, t) => task[3].includes(file.index) ? [tfDagLink(d, t)] : []))));
+    if (hotOf.has(file.index)) out.push(hotBlock(hotOf.get(file.index), false));
     out.push(...list(T.routes, D.routes.filter(route => route.file === file.path).map(route => h('span', {}, [h('code', {text: route.method + ' ' + route.path}), document.createTextNode(route.description ? ' — ' + route.description : '')]))));
   } else if (part) {
     const all = within(part.id);
-    out.push(h('h2', {text: part.label}), h('p', {text: part.summary || (part.unnamed ? T.unnamed : part.folder ? '' : T.nosummary)}),
+    const counted = !part.summary && part.facts;
+    out.push(h('h2', {text: part.label}), counted ? null : h('p', {text: part.summary || (part.loose ? T.loosenote : part.unnamed ? T.unnamed : part.folder ? '' : T.nosummary)}),
       h('div', {class: 'row'}, [h('span', {class: 'badge', text: T['kind_' + part.kind] || part.kind}), h('span', {class: 'badge', text: all.length + ' ' + T.files}),
         h('span', {class: 'badge', text: all.reduce((sum, file) => sum + file.lines, 0) + ' ' + T.lines}),
         part.changed ? h('span', {class: 'badge', 'data-tone': 'warn', text: T.changed + ' ' + part.changed}) : null,
-        part.findings ? h('span', {class: 'badge', 'data-tone': 'bad', text: T.audit + ' ' + part.findings}) : null]));
+        part.findings ? h('span', {class: 'badge', 'data-tone': 'bad', text: T.audit + ' ' + part.findings}) : null,
+        hotIn(all).length ? h('span', {class: 'badge', 'data-tone': 'warn', text: counted('h_count', hotIn(all).length)}) : null]));
+    if (hotIn(all).length) out.push(...list(T.hotspots, hotIn(all).map(spot => hotLink(spot))));
+    if (counted) out.push(h('h3', {text: T.facts}), h('ul', {}, factsList(part).map(text => h('li', {text}))), h('p', {class: 'muted', text: T.factsnote}));
     if (part.evidence) out.push(h('p', {}, [document.createTextNode(T.evidence + ' · '), evidenceLink(part.evidence)]));
     if (node && hasInside(part)) out.push(h('button', {type: 'button', class: 'enter', text: T.enter, on: {click: () => enter(node)}}));
+    if (node && D.file_links.length && within(part.id).length) out.push(reachButtons(node.type === 'ghost' ? 'p:' + part.id : node.id));
     const routes = D.routes.filter(route => all.some(file => file.path === route.file));
     out.push(...list(T.routes, routes.slice(0, 40).map(route => h('span', {}, [h('code', {text: route.method + ' ' + route.path}), document.createTextNode(route.description ? ' — ' + route.description : '')]))));
     out.push(...list(T.files_title, all.slice(0, 40).map(file => h('a', {href: D.report + '#file-' + file.index, class: 'mono', text: file.path}))));
   } else {
-    out.push(h('h2', {text: D.project.name}), h('p', {text: D.project.summary || T.nosummary}),
+    out.push(h('h2', {text: D.project.name}), h('p', {text: D.project.summary || scanned()}),
       h('div', {class: 'row'}, [h('span', {class: 'badge', text: D.parts.filter(part => !part.folder).length + ' ' + T.parts}), h('span', {class: 'badge', text: D.stats.files + ' ' + T.files}),
         h('span', {class: 'badge', text: T.described + ' ' + D.stats.described_files + '/' + D.stats.files})]),
       h('p', {}, [h('a', {href: D.report, text: T.report})]));
     if (D.generated_from === 'folders') out.push(h('p', {class: 'muted', text: T.auto}));
+    if (C && C.ids.length) out.push(h('p', {class: 'muted', text: T.p_hint}));
+    if (prSeeds.length) out.push(h('button', {type: 'button', class: 'enter', text: fill(T.p_pr, {n: prSeeds.length}), on: {click: () => go({col: '~pr', dir: 'down'})}}));
+    if (changedFiles.length) out.push(h('div', {class: 'reach'}, [h('button', {type: 'button', text: counted('r_prbutton', changedFiles.length), on: {click: () => go({reach: '~pr', rdir: 'impact', sel: null})}})]));
+    if (TF) out.push(h('div', {class: 'reach'}, [h('button', {type: 'button', text: counted('tf_button', tfLinked.length), on: {click: () => go({view: 'tables'})}})]));
+    if (HOT.length) out.push(h('div', {class: 'reach'}, [h('button', {type: 'button', text: counted('h_button', HOT.length), on: {click: () => go({view: 'hotspots'})}})]));
+    if (D.columns && D.columns.too_large) out.push(h('p', {class: 'muted', text: fill(T.p_toolarge, {n: D.columns.edges_total})}));
     if (D.warnings.length) out.push(h('ul', {class: 'warnings'}, D.warnings.map(text => h('li', {text}))));
   }
   if (node && graph) {
-    const name = id => { const other = graph.nodes.find(item => item.id === id); return h('button', {type: 'button', class: 'link', text: other.label, on: {click: () => go({sel: id})}}); };
-    out.push(...list(T.uses, graph.edges.filter(edge => edge.from === node.id).map(edge => name(edge.to))));
-    out.push(...list(T.usedby, graph.edges.filter(edge => edge.to === node.id).map(edge => name(edge.from))));
+    const name = (id, edge) => {
+      const other = graph.nodes.find(item => item.id === id), text = edgeText(edge, true);
+      return h('span', {}, [h('button', {type: 'button', class: 'link', text: other.label, on: {click: () => go({sel: id})}}), text ? h('span', {class: 'muted', text: ' · ' + text}) : null]);
+    };
+    out.push(...list(T.uses, graph.edges.filter(edge => edge.from === node.id).map(edge => name(edge.to, edge))));
+    out.push(...list(T.usedby, graph.edges.filter(edge => edge.to === node.id).map(edge => name(edge.from, edge))));
   }
   panel.append(...out.filter(Boolean));
 }
@@ -520,8 +1421,8 @@ function drawPanel(graph) {
 function drawFlows() {
   stage.replaceChildren();
   if (!D.flows.length) { stage.append(h('p', {class: 'note', text: T.noflows})); panel.replaceChildren(); return; }
-  const flow = D.flows[Math.min(state.flow, D.flows.length - 1)];
-  const step = Math.min(state.step, flow.steps.length - 1);
+  const flow = D.flows[Math.max(0, Math.min(state.flow, D.flows.length - 1))];
+  const step = Math.max(0, Math.min(state.step, flow.steps.length - 1));
   const choose = h('select', {'aria-label': T.flows, on: {change: event => go({flow: +event.target.value, step: 0})}}, D.flows.map((item, i) => h('option', {value: i, text: item.title})));
   choose.value = String(D.flows.indexOf(flow));
   stage.append(h('div', {class: 'page'}, [h('h2', {text: flow.title}),
@@ -562,13 +1463,341 @@ function drawReview(kind) {
     const where = item.path + (item.line ? ':' + item.line : '');
     const link = index === undefined ? h('code', {text: where}) : h('a', {href: D.report + '#file-' + index, class: 'mono', text: where});
     const edit = editorLink(item.path, item.line);
-    return h('li', {}, [h('span', {class: 'badge', 'data-tone': kind === 'findings' ? 'bad' : 'warn', text: kind === 'findings' ? (T['rule_' + item.rule] || item.rule) : item.status}),
+    return h('li', {}, [h('span', {class: 'badge', 'data-tone': kind === 'findings' ? 'bad' : 'warn', text: kind === 'findings' ? (T['rule_' + item.rule] || item.rule) : (T['st_' + item.status] || item.status)}),
       document.createTextNode(' '), item.name ? h('code', {text: item.name}) : null, document.createTextNode(item.name ? ' · ' : ''), link,
       edit ? document.createTextNode(' · ') : null, edit]);
   };
   stage.replaceChildren(h('div', {class: 'page'}, [h('h2', {text: T[kind] + ' ' + items.length}), h('p', {class: 'muted', text: T[kind + 'hint']})]
     .concat([...groups.keys()].sort().map(key => h('div', {class: 'group'}, [h('h3', {}, [partButton(key), document.createTextNode(' ' + groups.get(key).length)]), h('ul', {}, groups.get(key).map(row))])))));
   panel.replaceChildren(h('h2', {text: T[kind]}), h('p', {class: 'muted', text: T[kind + 'hint']}));
+}
+
+// Hotspots: complex files that are also coupled or often changed, each with a fix task to copy.
+const hotIn = files => files.map(file => hotOf.get(file.index)).filter(Boolean).sort((a, b) => a.rank - b.rank);
+function hotLink(spot, bare) {
+  const file = D.files[fileIndex.get(spot.path)];
+  return h('span', {}, [bare ? null : h('span', {class: 'hot-rank', title: fill(T.h_rank, {n: spot.rank}), text: '#' + spot.rank}),
+    h('button', {type: 'button', class: 'link mono', text: spot.path, on: {click: () => go({view: 'map', at: file.part || '', sel: 'f:' + file.index, col: null, reach: null})}})]);
+}
+function hotFacts(spot) {
+  return [fill(T.h_branches, {n: spot.branches}), fill(T.h_coupling, {n: spot.fan_in, m: spot.fan_out})]
+    .concat(spot.churn !== null && spot.churn !== undefined ? [fill(T.h_churn, {n: spot.churn, m: spot.churn_window})] : [], spot.cycle ? [T.h_cycle] : []);
+}
+function copyTask(spot, button) {
+  const label = button.textContent;
+  const done = () => { button.textContent = T.h_copied; setTimeout(() => { button.textContent = label; }, 1400); };
+  const fail = () => { const range = document.createRange(); range.selectNodeContents(button.parentElement.querySelector('pre')); getSelection().removeAllRanges(); getSelection().addRange(range); };
+  if (navigator.clipboard) navigator.clipboard.writeText(spot.task).then(done, fail);
+  else fail();
+}
+function hotBlock(spot, page) {
+  const copy = h('button', {type: 'button', text: T.h_copy});
+  copy.addEventListener('click', () => copyTask(spot, copy));
+  const functions = spot.functions.map(item => item.name + ' (' + fill(T.h_fn, {l: item.line, n: item.branches}) + ')').join(', ');
+  return h('div', {class: 'hotspot'}, [
+    page ? h('h3', {}, [h('span', {class: 'hot-rank', text: '#' + spot.rank}), hotLink(spot, true)]) : h('h3', {text: fill(T.h_rank, {n: spot.rank})}),
+    h('div', {class: 'row'}, hotFacts(spot).map(text => h('span', {class: 'badge', 'data-tone': 'warn', text}))),
+    functions ? h('p', {class: 'muted', text: T.h_funcs + ': ' + functions}) : null,
+    spot.copies.length ? h('p', {class: 'muted', text: T.h_copies + ': ' + spot.copies.join(', ')}) : null,
+    h('details', {class: 'task', open: page ? null : ''}, [h('summary', {text: T.h_task}), h('pre', {text: spot.task}), h('div', {class: 'reach'}, [copy])])].filter(Boolean));
+}
+function drawHotspots() {
+  stage.replaceChildren(h('div', {class: 'page'}, [h('h2', {text: T.hotspots + ' ' + HOT.length}), h('p', {class: 'muted', text: T.hotspotshint})].concat(HOT.map(spot => hotBlock(spot, true)))));
+  panel.replaceChildren(h('h2', {text: T.hotspots}), h('p', {class: 'muted', text: T.hotspotshint}));
+}
+
+// Data flow: the tables SQL files write, from where data comes in (top) to the tables nothing else
+// reads (bottom). A card says what its file does to the data (join, aggregate, filter, window,
+// rename), each with the line it was read from. Nothing is run: only a CSV file in the repository
+// gets a row count. A big flow opens on one result table and the tables it is made from.
+const TABLES = D.tables && !D.tables.too_large && D.tables.edges && (D.tables.edges.length || (D.tables.dags || []).length) ? D.tables : null;
+const DAGS = TABLES ? TABLES.dags || [] : [];
+// Where there are topics too, the words that would say only "table" say both.
+if (TABLES && TABLES.nodes.some(node => node.kind === 'topic')) for (const key in T) if (key.startsWith('tf_') && key.endsWith('_mixed')) T[key.slice(0, -6)] = T[key];
+const tfFlow = data => {
+  const up = data.nodes.map(() => []), down = data.nodes.map(() => []);
+  for (const edge of data.edges) { down[edge[0]].push(edge[1]); up[edge[1]].push(edge[0]); }
+  return {data, up, down};
+};
+// What the drawing below works on: the table flow, and one DAG's tasks while that DAG is drawn.
+let {data: TF, up: tfUp, down: tfDown} = tfFlow(TABLES || {nodes: [], edges: []});
+if (!TABLES) TF = null;
+const tableFlow = {data: TF, up: tfUp, down: tfDown};
+function tfUse(flow) { TF = flow.data; tfUp = flow.up; tfDown = flow.down; }
+const tfDag = () => { const found = /^d(\d+)(?!.)/.exec(String(state.tf)); return found && DAGS[+found[1]] ? +found[1] : TF && !tfLinked.length && DAGS.length ? 0 : -1; };
+const dagFlow = n => tfFlow({edges: DAGS[n].edges.map(([a, b]) => [a, b, 2, 0]), nodes: DAGS[n].tasks.map(([id, line, operator, files, tables]) =>
+  ({name: id.split('{}').join('…'), id: DAGS[n].id + '.' + id, kind: 'task', file: DAGS[n].file, line, cols: 0, tests: 0, rows: null, desc: '', parse: null, ops: [], operator, files, tables}))});
+// The tasks that make a table, as [dag, task].
+const tfTasksOf = i => DAGS.flatMap((dag, d) => dag.tasks.map((task, t) => task[4].includes(i) ? [d, t] : null).filter(Boolean));
+const TF_BIG = 40;
+const tfResults = TF ? TF.nodes.map((node, i) => i).filter(i => !tfDown[i].length && tfUp[i].length)
+  .map(i => [i, tfWalk(i, tfUp).size]).sort((a, b) => b[1] - a[1] || TF.nodes[a[0]].name.localeCompare(TF.nodes[b[0]].name)).map(pair => pair[0]) : [];
+const tfLinked = TF ? TF.nodes.map((node, i) => i).filter(i => tfUp[i].length || tfDown[i].length) : [];
+const tfOfFile = new Map();
+if (TF) TF.nodes.forEach((node, i) => { if ((node.kind === 'model' || node.kind === 'topic') && node.file >= 0 && (tfUp[i].length || tfDown[i].length)) tfOfFile.set(node.file, i); });
+function tfFocus() {
+  if (state.tf === null || state.tf === undefined) return tfLinked.length > TF_BIG && tfResults.length ? tfResults[0] : -1;
+  return state.tf >= 0 && state.tf < TF.nodes.length && !tfDown[state.tf].length && tfUp[state.tf].length ? state.tf : -1;
+}
+function tfShown(focus) {
+  return focus >= 0 ? tfWalk(focus, tfUp) : TF === tableFlow.data ? new Set(tfLinked) : new Set(TF.nodes.keys());
+}
+// arche:tables begin
+function tfWalk(start, next, inside) {
+  const seen = new Set([start]), stack = [start];
+  while (stack.length) for (const n of next[stack.pop()]) if (!seen.has(n) && (!inside || inside.has(n))) { seen.add(n); stack.push(n); }
+  return seen;
+}
+// A model that reads nothing here and feeds one model that reads only it is a step of that model
+// (dbt packages often keep a _tmp model under each staging model): the two share one card.
+function tfMerge(shown) {
+  const into = new Map();
+  for (const i of shown) {
+    const node = TF.nodes[i], ups = tfUp[i].filter(n => shown.has(n)), downs = tfDown[i].filter(n => shown.has(n));
+    if (node.kind !== 'model' || ups.length || downs.length !== 1) continue;
+    const child = downs[0];
+    if (tfUp[child].filter(n => shown.has(n)).length === 1 && TF.nodes[child].kind === 'model') into.set(i, child);
+  }
+  return into;
+}
+function tfLayout(shown, into) {
+  const ids = [...shown].filter(i => !into.has(i));
+  const keep = new Set(ids);
+  const up = i => tfUp[i].filter(n => keep.has(n)), down = i => tfDown[i].filter(n => keep.has(n));
+  const rank = new Map(), busy = new Set();
+  const rankOf = i => {
+    if (rank.has(i)) return rank.get(i);
+    if (busy.has(i)) return 0;
+    busy.add(i);
+    const ups = up(i), value = ups.length ? 1 + Math.max(...ups.map(rankOf)) : 0;
+    busy.delete(i); rank.set(i, value);
+    return value;
+  };
+  ids.forEach(rankOf);
+  const last = Math.max(0, ...rank.values());
+  const stageOf = new Map(ids.map(i => [i, !up(i).length ? 'src' : !down(i).length ? 'out' : 'mid']));
+  for (const i of ids) if (stageOf.get(i) === 'out') rank.set(i, last);
+  const rows = [];
+  for (const i of ids.sort((a, b) => TF.nodes[a].name.localeCompare(TF.nodes[b].name))) (rows[rank.get(i)] = rows[rank.get(i)] || []).push(i);
+  const filled = rows.filter(Boolean);
+  for (let pass = 0; pass < 6; pass++) {
+    const at = new Map();
+    filled.forEach(row => row.forEach((i, x) => at.set(i, x - row.length / 2)));
+    for (const row of pass % 2 ? [...filled].reverse() : filled) {
+      const key = i => { const near = (pass % 2 ? down(i) : up(i)); const xs = (near.length ? near : up(i).concat(down(i))).map(n => at.get(n)); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : at.get(i); };
+      const keys = new Map(row.map(i => [i, key(i)]));
+      row.sort((a, b) => keys.get(a) - keys.get(b));
+      row.forEach((i, x) => at.set(i, x - row.length / 2));
+    }
+  }
+  return {rows: filled, stageOf, up, down, keep};
+}
+// arche:tables end
+const TF_ICON = {
+  join: [['circle', {cx: 6, cy: 8, r: 4.2}], ['circle', {cx: 10, cy: 8, r: 4.2}]],
+  aggregate: [['path', {d: 'M3 13V9M8 13V4M13 13V7'}]],
+  filter: [['path', {d: 'M2.5 3h11L9.5 8.5V13l-3-1.5v-3z'}]],
+  window: [['path', {d: 'M2 13h12M4 13V9M7 13V6M10 13V8M13 13V3'}]],
+  rename: [['path', {d: 'M3 4h10M3 8h7M3 12h9'}]],
+  select: [['path', {d: 'M3 4h10M3 8h10M3 12h10'}]],
+  stream: [['path', {d: 'M2 5.5c2-2 4-2 6 0s4 2 6 0M2 10.5c2-2 4-2 6 0s4 2 6 0'}]],
+  topic: [['path', {d: 'M2 4h9M2 8h9M2 12h9M13.5 4v0M13.5 8v0M13.5 12v0'}]],
+  task: [['path', {d: 'M5 3l8 5-8 5z'}]],
+  seed: [['path', {d: 'M4 2h6l3 3v9H4zM10 2v3h3'}]],
+  outside: [['ellipse', {cx: 8, cy: 4, rx: 5, ry: 2}], ['path', {d: 'M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4'}]],
+  out: [['ellipse', {cx: 8, cy: 4, rx: 5, ry: 2}], ['path', {d: 'M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2'}]],
+};
+function tfIcon(name) {
+  const svg = s('svg', {viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'aria-hidden': 'true'});
+  for (const [tag, attrs] of TF_ICON[name]) s(tag, attrs, svg);
+  return svg;
+}
+const tfChip = (op, text) => h('span', {class: 'tchip', 'data-op': op, text: text || T['tf_' + op]});
+function tfChips(node) {
+  if (node.kind === 'task') return [tfChip('task', node.operator.replace(/Operator(?!.)/, ''))].concat(node.tables.length ? [tfChip('makes', counted('tf_makes', node.tables.length))] : []);
+  const run = tfTasksOf(TF.nodes.indexOf(node)).length ? [tfChip('dag')] : [];
+  if (node.kind === 'topic') return [tfChip('topic')].concat(node.ops.filter(op => op[0] !== 'stream').map(op => tfChip(op[0])), run);
+  if (node.kind !== 'model') return [tfChip(node.kind)];
+  if (node.parse === 'parse_error') return [tfChip('unread', T.tf_unread)].concat(run);
+  const ops = node.ops.map(op => tfChip(op[0]));
+  return (ops.length ? ops : [node.file >= 0 && D.files[node.file].lang === 'python' ? tfChip('writes') : tfChip('select')]).concat(run);
+}
+function tfMeta(node, merged) {
+  if (node.kind === 'seed') return [node.rows !== null && node.rows !== undefined ? counted('tf_rows', node.rows) : '', node.cols ? counted('tf_cols', node.cols) : '', T.tf_csv].filter(Boolean).join(' · ');
+  if (node.kind === 'outside') return T.tf_outsidehint;
+  if (node.kind === 'task') return node.files.map(i => D.files[i].path.split('/').pop()).join(', ') || T.tf_noscript;
+  if (node.kind === 'topic' && node.file < 0) return T.tf_topicoutside;
+  const file = node.file >= 0 ? D.files[node.file].path : '';
+  return [node.cols ? counted('tf_cols', node.cols) : '', node.tests ? counted('tf_tests', node.tests) : '', merged ? '+ ' + TF.nodes[merged].name : file.slice(file.lastIndexOf('/') + 1) === node.name + '.sql' ? '' : file.slice(file.lastIndexOf('/') + 1)].filter(Boolean).join(' · ');
+}
+function drawTables() {
+  const dag = tfDag();
+  if (dag >= 0) tfUse(dagFlow(dag));
+  try { drawFlow(dag); } finally { tfUse(tableFlow); }
+}
+function drawFlow(dag) {
+  const focus = dag >= 0 ? -1 : tfFocus(), shown = tfShown(focus), into = tfMerge(shown), merged = new Map([...into].map(([from, to]) => [to, from]));
+  const {rows, stageOf, up, down, keep} = tfLayout(shown, into);
+  const sel = state.tsel !== null && state.tsel !== undefined && keep.has(into.has(state.tsel) ? into.get(state.tsel) : state.tsel) ? (into.has(state.tsel) ? into.get(state.tsel) : state.tsel) : null;
+  const wrap = h('div', {class: 'tflow'});
+  stage.replaceChildren(wrap);
+  const avail = wrap.clientWidth || stage.clientWidth || 900, phone = avail < 600;
+  const GAP = phone ? 10 : 20, LEFT = phone ? 12 : 92, RIGHT = phone ? 12 : 24, RH = 76, VG = 52, TOP = phone ? 34 : 30;
+  const CW = phone ? Math.floor((avail - LEFT - RIGHT - GAP) / 2) : 240;
+  const per = Math.max(2, Math.floor((avail - LEFT - RIGHT + GAP) / (CW + GAP)));
+  const sources = rows.length ? rows[0].filter(i => stageOf.get(i) === 'src') : [];
+  let group = null;
+  if (rows.length > 1 && sources.length === rows[0].length && sources.length > per) {
+    // The pills drop the start all their names share; the block's title says it once.
+    const inner = Math.max(avail, LEFT + per * CW + (per - 1) * GAP + RIGHT) - LEFT - RIGHT - 24;
+    const cols = phone ? 2 : Math.max(1, Math.floor((inner + 8) / 192)), pw = Math.floor((inner - (cols - 1) * 8) / cols);
+    const names = sources.map(i => TF.nodes[i].name);
+    let common = names.reduce((a, b) => { let n = 0; while (n < a.length && a[n] === b[n]) n += 1; return a.slice(0, n); });
+    common = common.slice(0, common.lastIndexOf('_') + 1);
+    group = {ids: rows.shift(), pw, common, h: 32 + Math.ceil(sources.length / cols) * 30 + 8};
+  }
+  const lines = [];
+  rows.forEach(row => { for (let i = 0; i < row.length; i += per) lines.push(row.slice(i, i + per)); });
+  const widest = Math.max(1, ...lines.map(row => row.length));
+  const width = Math.max(LEFT + widest * CW + (widest - 1) * GAP + RIGHT, avail);
+  const top = TOP + (group ? group.h + VG : 0), height = top + lines.length * (RH + VG);
+  const at = new Map();
+  lines.forEach((row, y) => {
+    const used = row.length * CW + (row.length - 1) * GAP, x0 = LEFT + Math.max(0, (width - LEFT - RIGHT - used) / 2);
+    row.forEach((i, x) => at.set(i, {x: x0 + x * (CW + GAP), y: top + y * (RH + VG)}));
+  });
+  if (group) group.ids.forEach(i => at.set(i, {x: LEFT, y: TOP, group: true}));
+
+  const lit = new Set(), above = sel === null ? null : tfWalk(sel, tfUp, keep), below = sel === null ? null : tfWalk(sel, tfDown, keep);
+  if (sel !== null) { above.forEach(i => lit.add(i)); below.forEach(i => lit.add(i)); }
+  const canvas = h('div', {class: 'tcanvas' + (sel !== null ? ' dim' : '')});
+  canvas.style.width = width + 'px'; canvas.style.height = height + 'px';
+  const bandTop = stageName => { const ys = [...keep].filter(i => stageOf.get(i) === stageName).map(i => at.get(i).y); return ys.length ? Math.min(...ys) : null; };
+  for (const name of ['src', 'mid', 'out']) {
+    const y = bandTop(name);
+    if (y === null) continue;
+    const band = h('div', {class: 'tband'}, [h('span', {}, [h('b', {text: T[(dag >= 0 ? 'tf_d' : 'tf_') + name]}), dag >= 0 ? null : h('i', {text: T['tf_' + name + 'hint']})])]);
+    band.style.top = (y - 14) + 'px';
+    canvas.append(band);
+  }
+  // A line that crosses rows of cards runs down a gap between them, the one nearest its two ends.
+  const tfLane = (x1, x2, y1, y2) => {
+    const between = lines.map((row, y) => [row, top + y * (RH + VG)]).filter(([row, y]) => y > y1 && y < y2);
+    if (!between.length) return null;
+    const clear = x => between.every(([row]) => row.every(i => x < at.get(i).x - 4 || x > at.get(i).x + CW + 4));
+    const options = [x2, x1];
+    for (const [row] of between) {
+      const xs = row.map(i => at.get(i).x).sort((a, b) => a - b);
+      options.push(xs[0] - GAP / 2, xs[xs.length - 1] + CW + GAP / 2, ...xs.slice(1).map(x => x - GAP / 2));
+    }
+    const fits = options.filter(x => x > 4 && x < width - 4 && clear(x)).sort((a, b) => (Math.abs(a - x2) + Math.abs(a - x1)) - (Math.abs(b - x2) + Math.abs(b - x1)));
+    return fits.length ? fits[0] : x2;
+  };
+  const svg = s('svg', {width, height, class: 'twires', 'aria-hidden': 'true'});
+  canvas.append(svg);
+  for (const edge of TF.edges) {
+    const a = into.has(edge[0]) ? into.get(edge[0]) : edge[0], b = edge[1];
+    if (!keep.has(a) || !keep.has(b) || a === b) continue;
+    const p = at.get(a), q = at.get(b), x2 = q.x + CW / 2, y2 = q.y;
+    const y1 = p.group ? TOP + group.h : p.y + RH, lane = tfLane(p.group ? x2 : p.x + CW / 2, x2, y1, y2), x1 = p.group ? (lane === null ? x2 : lane) : p.x + CW / 2;
+    const d = lane === null
+      ? 'M' + x1 + ',' + y1 + ' C' + x1 + ',' + ((y1 + y2) / 2) + ' ' + x2 + ',' + ((y1 + y2) / 2) + ' ' + x2 + ',' + y2
+      : 'M' + x1 + ',' + y1 + ' C' + x1 + ',' + (y1 + VG * .35) + ' ' + lane + ',' + (y1 + VG * .15) + ' ' + lane + ',' + (y1 + VG / 2)
+        + ' L' + lane + ',' + (y2 - VG / 2) + ' C' + lane + ',' + (y2 - VG * .15) + ' ' + x2 + ',' + (y2 - VG * .35) + ' ' + x2 + ',' + y2;
+    const on = sel !== null && ((above.has(a) && above.has(b)) || (below.has(a) && below.has(b)));
+    s('path', {d, class: 'twire' + (on ? ' on' : ''), 'data-status': edge[2] === 2 ? 'verified' : 'inferred'}, svg);
+    s('circle', {cx: x2, cy: y2, r: 2.6, class: 'tdot' + (on ? ' on' : '')}, svg);
+  }
+  const pick = i => go({tsel: sel === i ? null : i});
+  if (group) {
+    const box = h('div', {class: 'tgroup'}, [h('div', {class: 'tgh'}, [h('b', {text: counted('tf_srcgroup', group.ids.length)}), group.common.length > 3 ? h('code', {text: group.common + '…'}) : null, h('span', {text: T.tf_srcgrouphint})])].concat(group.ids.map(i => {
+      const node = TF.nodes[i];
+      const pill = h('button', {type: 'button', class: 'tpill' + (lit.has(i) ? ' on' : ''), 'aria-pressed': String(sel === i), title: node.id, on: {click: () => pick(i)}},
+        [h('span', {class: 'mono', text: group.common.length > 3 ? node.name.slice(group.common.length) : node.name}), h('small', {text: node.kind === 'seed' && node.rows !== null ? counted('tf_rows', node.rows) : tfChips(node).map(chip => chip.textContent).join(' · ')})]);
+      pill.style.width = group.pw + 'px';
+      return pill;
+    })));
+    box.style.left = LEFT + 'px'; box.style.top = TOP + 'px'; box.style.width = (width - LEFT - RIGHT) + 'px'; box.style.height = group.h + 'px';
+    canvas.append(box);
+  }
+  for (const i of keep) {
+    const p = at.get(i);
+    if (p.group) continue;
+    const node = TF.nodes[i], stageName = stageOf.get(i);
+    const icon = node.kind !== 'model' ? node.kind : stageName === 'out' ? 'out' : node.ops.length ? node.ops[0][0] : 'select';
+    const card = h('button', {type: 'button', class: 'tcard' + (lit.has(i) ? ' on' : ''), 'data-stage': stageName, 'data-kind': node.kind, 'aria-pressed': String(sel === i), title: node.id, on: {click: () => pick(i)}}, [
+      h('strong', {class: 'mono', text: node.name}), h('span', {class: 'tchips'}, tfChips(node)), h('span', {class: 'tmeta', text: tfMeta(node, merged.get(i))}),
+      h('span', {class: 'ticon', 'data-op': icon}, [tfIcon(icon)])]);
+    card.style.left = p.x + 'px'; card.style.top = p.y + 'px'; card.style.width = CW + 'px';
+    canvas.append(card);
+  }
+  const counts = {s: counted('tf_srcs', [...keep].filter(i => stageOf.get(i) === 'src').length), r: counted('tf_outs', [...keep].filter(i => stageOf.get(i) === 'out').length), n: keep.size + into.size};
+  const bar = h('div', {class: 'tbar'}, [h('span', {class: 'muted', text: dag >= 0 ? fill(T.tf_dlede, {n: DAGS[dag].tasks.length, s: DAGS[dag].schedule || T.tf_noschedule}) : fill(T.tf_lede, counts)})]);
+  if (tfResults.length > 1 || (DAGS.length && (dag < 0 || DAGS.length > 1 || tfLinked.length))) {
+    const nodes = tableFlow.data.nodes, tables = tfLinked.length ? [h('option', {value: -1, text: fill(T.tf_all, {n: tfLinked.length})})].concat(
+      tfResults.length > 1 ? tfResults.map(i => h('option', {value: i, text: fill(T.tf_upto, {x: nodes[i].name, n: tfWalk(i, tableFlow.up).size})})) : []) : [];
+    const choose = h('select', {'aria-label': T.tf_focus, on: {change: event => go({tf: event.target.value[0] === 'd' ? event.target.value : +event.target.value, tsel: null})}},
+      DAGS.length ? [tables.length ? h('optgroup', {label: T.tables}, tables) : null, h('optgroup', {label: T.tf_dags}, DAGS.map((item, i) => h('option', {value: 'd' + i, text: item.id.split('{}').join('…')})))].filter(Boolean) : tables);
+    choose.value = dag >= 0 ? 'd' + dag : String(focus);
+    bar.prepend(choose);
+  }
+  wrap.append(bar, canvas);
+  if (sel !== null) {
+    const card = canvas.querySelector('[aria-pressed="true"]');
+    if (card && state.tscroll) { card.scrollIntoView({block: 'nearest', inline: 'nearest'}); state.tscroll = false; }
+  }
+  if (dag >= 0) drawTaskPanel(sel, dag, up, down);
+  else drawTablePanel(sel, merged, into, focus, up, down);
+}
+const tfDagLink = (d, t) => h('button', {type: 'button', class: 'link mono', text: (DAGS[d].id + (t === null ? '' : ' · ' + DAGS[d].tasks[t][0])).split('{}').join('…'), on: {click: () => go({view: 'tables', tf: 'd' + d, tsel: t, tscroll: true})}});
+function drawTaskPanel(sel, d, up, down) {
+  const dag = DAGS[d], at = (file, line) => evidenceLink({path: D.files[file].path, start_line: line, end_line: line});
+  const made = tables => tables.filter(i => tfLinked.includes(i)).map(i => h('button', {type: 'button', class: 'link mono', text: tableFlow.data.nodes[i].name, on: {click: () => tfGoto(i)}}));
+  if (sel === null) {
+    panel.replaceChildren(h('h2', {text: dag.id.split('{}').join('…')}), h('div', {class: 'row'}, [h('span', {class: 'badge', text: counted('tf_tasks', dag.tasks.length)}), h('span', {class: 'badge', text: dag.schedule || T.tf_noschedule})]),
+      h('p', {}, [document.createTextNode(T.evidence + ' · '), at(dag.file, dag.line)]), h('p', {text: T.tf_daghint}), ...list(T.tf_dagmakes, made([...new Set(dag.tasks.flatMap(task => task[4]))])), h('p', {class: 'muted', text: T.tf_dagnote}));
+    return;
+  }
+  const node = TF.nodes[sel], name = i => h('button', {type: 'button', class: 'link mono', text: TF.nodes[i].name, on: {click: () => go({tsel: i, tscroll: true})}});
+  panel.replaceChildren(...[h('h2', {text: node.name}), h('div', {class: 'row'}, [h('span', {class: 'badge', text: node.operator}), h('span', {class: 'badge', text: dag.id.split('{}').join('…')})]),
+    h('p', {}, [document.createTextNode(T.evidence + ' · '), at(node.file, node.line)]),
+    ...list(T.tf_runs, node.files.map(i => h('button', {type: 'button', class: 'link mono', text: D.files[i].path, on: {click: () => go({view: 'map', at: D.files[i].part || '', sel: 'f:' + i, col: null, reach: null})}}))),
+    ...list(T.tf_dagmakes, made(node.tables)), ...list(T.tf_before, up(sel).map(name)), ...list(T.tf_after, down(sel).map(name)), h('p', {class: 'muted', text: T.tf_dagnote})].filter(Boolean));
+}
+function drawTablePanel(sel, merged, into, focus, up, down) {
+  if (sel === null) {
+    panel.replaceChildren(h('h2', {text: T.tables}), h('p', {text: T.tf_hint}), h('p', {class: 'muted', text: T.tf_note}),
+      ...list(T.tf_results, tfResults.slice(0, 40).map(i => h('button', {type: 'button', class: 'link mono', text: TF.nodes[i].name, on: {click: () => go({tf: i, tsel: i, tscroll: true})}}))), ...list(T.tf_dags, DAGS.map((dag, i) => tfDagLink(i, null))));
+    return;
+  }
+  const node = TF.nodes[sel], name = i => h('button', {type: 'button', class: 'link mono', text: TF.nodes[i].name, on: {click: () => go({tsel: i, tscroll: true})}});
+  const where = node.file >= 0 ? D.files[node.file].path : node.path;
+  const badges = [h('span', {class: 'badge', text: T['tf_k_' + node.kind]})];
+  if (node.cols) badges.push(h('span', {class: 'badge', text: counted('tf_cols', node.cols)}));
+  if (node.tests) badges.push(h('span', {class: 'badge', text: counted('tf_tests', node.tests)}));
+  if (node.rows !== null && node.rows !== undefined) badges.push(h('span', {class: 'badge', text: counted('tf_rows', node.rows)}));
+  if (node.parse === 'partial' || node.parse === 'parse_error') badges.push(h('span', {class: 'badge', 'data-tone': 'warn', text: T['tf_p_' + node.parse]}));
+  const out = [h('h2', {text: node.name}), node.id !== node.name ? h('p', {class: 'mono muted', text: node.id.split('{}').join('…')}) : null, h('div', {class: 'row'}, badges),
+    node.desc ? h('p', {text: node.desc}) : node.file >= 0 && D.files[node.file].description ? h('p', {text: D.files[node.file].description}) : null,
+    where ? h('p', {}, [document.createTextNode(T.evidence + ' · '), evidenceLink({path: where, start_line: node.line || 1, end_line: node.line || 1})]) : h('p', {class: 'muted', text: node.kind === 'topic' ? T.tf_topicnote : T.tf_outsidenote})];
+  const opsOf = i => TF.nodes[i].ops.map(op => h('div', {class: 'top'}, [h('div', {class: 'row'}, [tfChip(op[0]), evidenceLink({path: D.files[TF.nodes[i].file].path, start_line: op[1], end_line: op[1]})]), op[2] ? h('code', {text: op[2]}) : null]));
+  if (node.ops.length) out.push(h('h3', {text: D.files[node.file].lang === 'sql' ? T.tf_does : T.tf_doescode}), ...opsOf(sel));
+  if (merged.has(sel)) {
+    const step = merged.get(sel);
+    out.push(h('h3', {text: T.tf_merged}), h('p', {class: 'muted'}, [document.createTextNode(fill(T.tf_mergedhint, {x: TF.nodes[step].name}) + ' ')]),
+      TF.nodes[step].file >= 0 ? h('p', {}, [evidenceLink({path: D.files[TF.nodes[step].file].path, start_line: TF.nodes[step].line || 1, end_line: TF.nodes[step].line || 1})]) : null, ...opsOf(step));
+  }
+  out.push(...list(T.tf_reads, up(sel).map(name)), ...list(T.tf_readby, down(sel).map(name)), ...list(T.tf_by, tfTasksOf(sel).map(([d, t]) => tfDagLink(d, t))));
+  const buttons = [];
+  if (node.file >= 0) buttons.push(h('button', {type: 'button', text: T.onmap, on: {click: () => go({view: 'map', at: D.files[node.file].part || '', sel: 'f:' + node.file, col: null, reach: null})}}));
+  if (!tfDown[sel].length && focus !== sel && tfResults.length > 1) buttons.push(h('button', {type: 'button', text: T.tf_only, on: {click: () => go({tf: sel})}}));
+  if (buttons.length) out.push(h('div', {class: 'reach'}, buttons));
+  out.push(h('p', {class: 'muted', text: T.tf_note}));
+  panel.replaceChildren(...out.filter(Boolean));
+}
+function tfGoto(i) {
+  const focus = tfLinked.length > TF_BIG ? (tfResults.includes(i) ? i : tfResults.find(r => tfWalk(r, tfUp).has(i))) : -1;
+  go({view: 'tables', tf: focus === undefined ? -1 : focus, tsel: i, tscroll: true});
 }
 
 function render() {
@@ -578,10 +1807,12 @@ function render() {
     ...trail.flatMap(id => [h('span', {text: '/'}), h('button', {type: 'button', text: parts.get(id).label, on: {click: () => go({at: id, sel: null})}})]));
   document.getElementById('tabs').replaceChildren(...VIEWS.map(view =>
     h('button', {type: 'button', 'aria-pressed': String(state.view === view), text: T[view], on: {click: () => go({view})}})));
-  if (state.view === 'flows') drawFlows();
+  if (state.view === 'tables') drawTables();
+  else if (state.view === 'flows') drawFlows();
   else if (state.view === 'list') drawList();
   else if (state.view === 'screens') drawScreens();
   else if (state.view === 'changes' || state.view === 'findings') drawReview(state.view);
+  else if (state.view === 'hotspots') drawHotspots();
   else drawPanel(drawMap());
 }
 
@@ -594,6 +1825,20 @@ q.addEventListener('input', () => {
   if (!text) { results.hidden = true; return; }
   const hits = [];
   for (const part of D.parts) if ((part.label + ' ' + part.summary + ' ' + part.id).toLowerCase().includes(text)) hits.push([part.label, T.part, () => go({view: 'map', at: part.parent || '', sel: 'p:' + part.id})]);
+  if (C) {
+    let found = 0;
+    for (const id of C.ids) {
+      if (found >= 12 || !id.startsWith('col:') || !id.slice(4).toLowerCase().includes(text)) continue;
+      found += 1;
+      const made = madeBy.get(colIndex.get(id));
+      hits.push([id.slice(4), T.p_column + (made !== undefined ? ' · ' + D.files[made].path : ''), () => go({view: 'map', col: id.slice(4), dir: 'down', sel: null})]);
+    }
+  }
+  if (TF) {
+    let found = 0;
+    TF.nodes.forEach((node, i) => { if (found < 12 && (tfUp[i].length || tfDown[i].length) && node.id.toLowerCase().includes(text)) { found += 1; hits.push([node.name, T.tables + ' · ' + T['tf_k_' + node.kind], () => tfGoto(i)]); } });
+    DAGS.forEach((dag, d) => [[dag.id, null], ...dag.tasks.map((task, t) => [task[0], t])].forEach(([name, t]) => { if (found < 24 && name.toLowerCase().includes(text)) { found += 1; hits.push([name.split('{}').join('…'), t === null ? T.tf_dags : dag.id.split('{}').join('…'), () => go({view: 'tables', tf: 'd' + d, tsel: t, tscroll: true})]); } }));
+  }
   for (const file of D.files) if ((file.path + ' ' + file.name + ' ' + file.description).toLowerCase().includes(text)) hits.push([file.path, file.description || T.file, () => go({view: 'map', at: file.part || '', sel: 'f:' + file.index})]);
   for (const route of D.routes) if ((route.method + ' ' + route.path + ' ' + route.description).toLowerCase().includes(text)) hits.push([route.method + ' ' + route.path, route.file, () => go({view: 'map', at: D.files[fileIndex.get(route.file)].part || '', sel: 'f:' + fileIndex.get(route.file)})]);
   for (const hit of hits.slice(0, 30)) results.append(h('button', {type: 'button', on: {click: () => { results.hidden = true; q.value = ''; hit[2](); }}}, [h('span', {class: 'mono', text: hit[0]}), h('br'), h('small', {text: hit[1]})]));
@@ -601,24 +1846,41 @@ q.addEventListener('input', () => {
   results.hidden = false;
 });
 addEventListener('keydown', event => {
+  // Ctrl/Cmd/Alt with a key is the browser's (its own zoom, for one), not the map's.
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === '/' && document.activeElement !== q) { event.preventDefault(); q.focus(); }
   else if (state.view === 'map' && document.activeElement !== q && mapKeys[event.key]) { event.preventDefault(); mapKeys[event.key](); }
   else if (event.key === 'Escape') {
-    if (!results.hidden) { results.hidden = true; q.blur(); }
+    const menu = document.querySelector('.exportmenu:not([hidden])');
+    if (menu) menu.hidden = true;
+    else if (!results.hidden) { results.hidden = true; q.blur(); }
+    else if (state.view === 'map' && state.col) go({col: null});
+    else if (state.view === 'map' && state.reach) go({reach: null});
     else if (state.view === 'map' && state.sel) go({sel: null});
     else if (state.view === 'map' && state.at) go({at: parts.get(state.at).parent || '', sel: 'p:' + state.at});
   }
 });
 function fromHash() {
-  const bits = location.hash.slice(1).split('/').map(decodeURIComponent);
-  if (bits[0] === 'flows') Object.assign(state, {view: 'flows', flow: +bits[1] || 0, step: +bits[2] || 0});
+  // A hash someone cut short or typed by hand must not leave the page empty: a part that will not
+  // decode is read as written, and a flow or step that is not a whole number counts as the first.
+  const bits = location.hash.slice(1).split('/').map(bit => { try { return decodeURIComponent(bit); } catch (error) { return bit; } });
+  const whole = text => { const n = Number(text); return Number.isInteger(n) && n >= 0 ? n : 0; };
+  if (bits[0] === 'flows') Object.assign(state, {view: 'flows', flow: whole(bits[1]), step: whole(bits[2])});
+  else if (bits[0] === 'tables' && TF) {
+    const index = text => { const n = Number(text); return text !== undefined && text !== '' && Number.isInteger(n) && n >= -1 && n < TF.nodes.length ? n : null; };
+    Object.assign(state, {view: 'tables', tf: /^d\d+(?!.)/.test(bits[1] || '') ? bits[1] : index(bits[1]), tsel: index(bits[2]) === -1 ? null : index(bits[2]), tscroll: true});
+  }
   else if (VIEWS.includes(bits[0]) && bits[0] !== 'map') state.view = bits[0];
-  else if (bits[0] === 'map') Object.assign(state, {view: 'map', at: parts.has(bits[1]) ? bits[1] : '', sel: bits[2] || null});
+  else if (bits[0] === 'map') Object.assign(state, {view: 'map', at: parts.has(bits[1]) ? bits[1] : '', sel: bits[2] || null, col: null, reach: null});
+  else if (bits[0] === 'col') Object.assign(state, {view: 'map', col: bits[1] || null, dir: bits[2] === 'up' ? 'up' : 'down', at: parts.has(bits[3]) ? bits[3] : '', sel: null, reach: null});
+  else if (bits[0] === 'reach') Object.assign(state, {view: 'map', reach: bits[1] || null, rdir: bits[2] === 'deps' ? 'deps' : 'impact', at: parts.has(bits[3]) ? bits[3] : '', sel: null, col: null});
+  else if (!location.hash && prSeeds.length) Object.assign(state, {view: 'map', col: '~pr', dir: 'down'});
+  else if (!location.hash && changedFiles.length) Object.assign(state, {view: 'map', reach: '~pr', rdir: 'impact'});
   render();
 }
 addEventListener('hashchange', fromHash);
 let resizing = 0;
-addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (state.view === 'map') render(); }, 150); });
+addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (state.view === 'map' || state.view === 'tables') render(); }, 150); });
 fromHash();
 </script>
 </body>

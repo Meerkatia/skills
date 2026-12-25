@@ -20,6 +20,7 @@ from ..fileref import MAX_SPEC_CHARS, SUFFIXES, is_path, is_template
 from . import yaml_dbt
 from .yaml_reader import scalars
 from .yaml_schemas import references, schema_for
+from .yaml_streams import streams
 
 MAX_QUOTE_CHARS = 200
 # Source files a schema-free value may name; SQL paths are file_refs already.
@@ -66,6 +67,9 @@ def extract(path: str, text: str) -> dict:
     result = {"imports": [], "symbols": [], "path_refs": path_refs, "config_externals": externals,
               "file_refs": sorted(file_refs, key=lambda ref: (ref["line"], ref["spec"])),
               **yaml_dbt.extract(path, documents, lines, text)}
+    steps = streams(documents, lines)
+    if steps:
+        result["data_steps"] = steps
     return {**result, "degraded": True} if degraded else result
 
 

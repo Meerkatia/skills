@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter, deque
 from html import escape
+from urllib.parse import quote
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from arche_lib import names
@@ -191,7 +192,9 @@ class ColumnLineage:
         anchor = self.anchors.get(column["id"])
         ident = f' id="{anchor}"' if anchor else ""
         name = (f'<details{ident}><summary>{_code(column["display"])}</summary>'
-                f'<p class="label">{self.T("If this column is removed")}</p>{self._impact_of(column["id"])}</details>')
+                f'<p class="label">{self.T("If this column is removed")}</p>{self._impact_of(column["id"])}'
+                f'<p><a href="map.html#col/{escape(quote(column["id"][len("col:"):], safe=""))}/down">'
+                f'{self.T("Show the path on the map")}</a></p></details>')
         return (f'<tr><td>{name}</td><td>{self._sources(edges, missed)}</td><td>{kinds}</td>'
                 f'<td>{_capped_keys(expressions, _code, MAX_EXPRESSIONS_SHOWN, self.T)}</td><td>{status}</td>'
                 f'<td>{_capped_keys(places, lambda at: _where({"path": at[0], "line": at[1]}, link), MAX_EVIDENCE_SHOWN, self.T)}'

@@ -22,6 +22,11 @@ UNASSIGNED_WARNING = 0.10
 LARGE_PART_FILES = 24
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 _LINK_KINDS = {"REFERENCES": "reference", "READS": "read"}
+CONFIG_LANGS = frozenset(("yaml", "jsonnet", "terraform", "terraform_template"))
+SCRIPT_FOLDERS = frozenset(("scripts", "script", "bin", "tools"))
+TEST_FOLDERS = frozenset(("test", "tests", "__tests__", "spec", "specs", "testing"))
+_TEST_FILE = re.compile(r"(^test_.*\.py$|_test\.(py|go)$|\.(test|spec)\.[cm]?[jt]sx?$|(Test|Tests|IT)\.(java|kt)$|_test\.dart$|(^|_)tests?\.rs$)")
+TABLES_SHOWN = 3
 
 
 def _bad(where: str, message: str, hint: str = "") -> None:
@@ -96,13 +101,16 @@ def _auto_parts(paths: list) -> list:
         for member in groups.pop(name):
             rest = member[len(name) + 1:]
             groups[name + "/" + rest.split("/", 1)[0] if "/" in rest else name].append(member)
-    ranked = sorted(groups, key=lambda name: (-len(groups[name]), name))
+    # Loose files at the root are the first to give up a card of their own when there are too many groups.
+    ranked = sorted(groups, key=lambda name: (name == ".", -len(groups[name]), name))
     kept = ranked if len(ranked) <= MAX_TOP else ranked[:MAX_TOP - 1]
     parts = [{"id": name.replace("/", ".") if name != "." else "root", "label": name, "kind": "library",
               "paths": [name] if name != "." else [], "root_files": name == ".", "unnamed": True}
              for name in sorted(kept)]
     if len(ranked) > len(kept):
-        parts.append({"id": "other", "label": "other folders", "kind": "library", "paths": sorted(ranked[len(kept):]), "unnamed": True})
+        rest = ranked[len(kept):]
+        parts.append({"id": "other", "label": "other folders", "kind": "library", "paths": sorted(name for name in rest if name != "."),
+                      "root_files": "." in rest, "unnamed": True})
     return parts
 
 
@@ -205,6 +213,65 @@ def _ancestors(part_id, by_id):
     return chain
 
 
+def is_test_path(path: str) -> bool:
+    """A test file by its folder or its name, as the common test runners find them."""
+    bits = path.split("/")
+    return any(bit in TEST_FOLDERS for bit in bits[:-1]) or bool(_TEST_FILE.search(bits[-1]))
+
+
+def _facts(parts: list, owner: dict, by_id: dict, graph: dict, langs: dict) -> dict:
+    """What the scan counted in each part, its own files and those of the parts inside it.
+
+    The viewer turns these into the scan summary of a part nobody has described yet.
+    Every number is a count of scan results, so the summary never says more than the scan found."""
+    within = defaultdict(list)
+    for path, part_id in owner.items():
+        for ancestor in _ancestors(part_id, by_id):
+            within[ancestor].append(path)
+    written = defaultdict(set)
+    for item in graph.get("written_tables", ()):
+        written[item["from"][5:]].add(item["table"])
+    outside = defaultdict(set)
+    for item in graph.get("external_tables", ()):
+        outside[item["from"][5:]].add(item["table"])
+    routes = Counter(route["file"] for route in graph.get("http_routes", ()))
+    facts = {}
+    for part in parts:
+        paths = within[part["id"]]
+        if not paths:
+            continue
+        writes = sorted({table for path in paths for table in written[path]})
+        reads = sorted({table for path in paths for table in outside[path]} - set(writes))
+        facts[part["id"]] = {
+            "langs": [[lang, count] for lang, count in sorted(Counter(langs[path] for path in paths).items(), key=lambda kv: (-kv[1], kv[0]))],
+            "tests": sum(1 for path in paths if is_test_path(path)),
+            "routes": sum(routes[path] for path in paths),
+            "writes": len(writes), "writes_shown": writes[:TABLES_SHOWN],
+            "reads_outside": len(reads), "reads_outside_shown": reads[:TABLES_SHOWN],
+        }
+    return facts
+
+
+def _guess_kind(part: dict, facts: Optional[dict]) -> str:
+    """The kind of a folder part, from the scan alone; library when nothing stands out."""
+    if not facts:
+        return part["kind"]
+    total = sum(count for _, count in facts["langs"])
+    by_lang = dict((lang, count) for lang, count in facts["langs"])
+    top = part["label"].split("/", 1)[0].lower()
+    if top in TEST_FOLDERS or facts["tests"] * 2 >= total:
+        return "test"
+    if by_lang.get("sql", 0) * 2 >= total:
+        return "data"
+    if facts["routes"]:
+        return "service"
+    if sum(count for lang, count in by_lang.items() if lang in CONFIG_LANGS) * 2 >= total:
+        return "config"
+    if top in SCRIPT_FOLDERS:
+        return "script"
+    return "library"
+
+
 def build_atlas(inventory: dict, graph: dict, document: Optional[dict] = None, descriptions: Optional[dict] = None,
                 changes: Optional[dict] = None, findings: Optional[list] = None, gaps: Optional[dict] = None) -> dict:
     """Return the atlas. Raises IntegrityError with the failing field when map.json is wrong."""
@@ -295,19 +362,26 @@ def build_atlas(inventory: dict, graph: dict, document: Optional[dict] = None, d
     # Connections the scan found, counted between the parts that own each end.
     counts = Counter()
     file_links = Counter()
+    link_kinds = defaultdict(Counter)
+    link_tables = defaultdict(set)
     index_of = {path: position for position, path in enumerate(paths)}
     for answer in answers:
         for target in answer["to"] or ():
             if target != answer["from"]:
                 file_links[index_of[answer["from"]], index_of[target], "cited"] += 1
+                link_kinds[index_of[answer["from"]], index_of[target], "cited"]["cited"] += 1
     for edge in graph["edges"]:
         source, target = edge["from"][5:], (edge["to"] or "")[5:]
         if target not in index_of or source == target:
             continue
-        file_links[index_of[source], index_of[target], edge["status"]] += 1
+        key = index_of[source], index_of[target], edge["status"]
+        kind = _LINK_KINDS.get(edge.get("kind"), "import")
+        file_links[key] += 1
+        link_kinds[key][kind] += 1
+        if kind == "read" and isinstance(edge.get("table"), str):
+            link_tables[key].add(edge["table"])
         a, b = owner.get(source), owner.get(target)
         if a and b and a != b:
-            kind = _LINK_KINDS.get(edge.get("kind"), "import")
             counts[a, b, edge["status"], kind, None, None] += 1
     host_parts = {host: part["id"] for part in parts for host in part["hosts"]}
     for connection in graph.get("http_connections", ()):
@@ -349,6 +423,15 @@ def build_atlas(inventory: dict, graph: dict, document: Optional[dict] = None, d
             if before["part"] != after["part"] and (before["part"], after["part"]) not in connected:
                 warnings.append(f"flow {flow['id']}: no recorded connection between {before['part']} and {after['part']}")
 
+    langs = {node["id"][5:]: node["lang"] for node in files}
+    facts = _facts(parts, owner, by_id, graph, langs)
+    if document is None:
+        for part in parts:
+            if not part.get("folder"):
+                part["kind"] = _guess_kind(part, facts.get(part["id"]))
+        for part in parts:
+            if part.get("folder"):
+                part["kind"] = by_id[part["parent"]]["kind"]
     members = Counter(owner.values())
     children = Counter(part["parent"] for part in parts if part["parent"])
     out_parts = []
@@ -358,7 +441,8 @@ def build_atlas(inventory: dict, graph: dict, document: Optional[dict] = None, d
         if part["kind"] != "external" and not part.get("folder") and not members[part["id"]] and not children[part["id"]]:
             warnings.append(f"part {part['id']} matches no scanned file")
         out_parts.append({key: part[key] for key in ("id", "label", "kind", "summary", "parent", "evidence")}
-                         | {"unnamed": bool(part.get("unnamed")), "folder": bool(part.get("folder")), "changed": 0, "findings": 0})
+                         | {"unnamed": bool(part.get("unnamed")), "folder": bool(part.get("folder")), "changed": 0, "findings": 0,
+                            **({"facts": facts[part["id"]]} if part["id"] in facts else {})})
 
     symbols = Counter(node["id"][4:].rsplit("#", 1)[0] for node in graph["nodes"] if node["type"] == "symbol")
     out_files = []
@@ -385,7 +469,10 @@ def build_atlas(inventory: dict, graph: dict, document: Optional[dict] = None, d
         "audience": audience,
         "parts": out_parts,
         "files": out_files,
-        "file_links": [[a, b, status, count] for (a, b, status), count in sorted(file_links.items())],
+        # The fifth entry says what kind of connections the count holds, and which tables a file reads.
+        "file_links": [[a, b, status, count, {"kinds": dict(sorted(link_kinds[a, b, status].items())),
+                                              **({"tables": sorted(link_tables[a, b, status])[:TABLES_SHOWN]} if link_tables[a, b, status] else {})}]
+                       for (a, b, status), count in sorted(file_links.items())],
         "links": links,
         "routes": routes,
         "gaps": gap_states(gaps, answers),
@@ -409,6 +496,18 @@ def attach_review(atlas: dict, changes: Optional[dict], findings: Optional[list]
     audited = Counter(item["part"] for item in atlas["findings"])
     for part in atlas["parts"]:
         part["changed"], part["findings"] = changed[part["id"]], audited[part["id"]]
+    return atlas
+
+
+def attach_hotspots(atlas: dict, hotspots: Optional[list]) -> dict:
+    """Put the ranked hotspots, with their fix tasks, on the map; each part counts the ones it holds."""
+    owner = {item["path"]: item["part"] for item in atlas["files"]}
+    atlas["hotspots"] = [{key: spot[key] for key in ("rank", "path", "branches", "fan_in", "fan_out", "churn", "churn_window",
+                                                     "functions", "cycle", "copies", "task") if key in spot}
+                         | {"part": owner.get(spot["path"])} for spot in hotspots or ()]
+    held = Counter(item["part"] for item in atlas["hotspots"])
+    for part in atlas["parts"]:
+        part["hot"] = held[part["id"]]
     return atlas
 
 

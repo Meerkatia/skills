@@ -7,6 +7,7 @@ can leave the bracket count unbalanced. Callers treat that as `degraded`.
 """
 from __future__ import annotations
 
+import re
 from bisect import bisect_right
 from typing import Dict, List, NamedTuple, Tuple
 
@@ -31,12 +32,16 @@ class Rules(NamedTuple):
     interpolation: bool      # '${code}' inside quoted strings
     triple_quotes: bool      # '''multi-line'''
     raw_prefix: bool         # r'no escapes'
+    rust: bool = False       # 'a lifetimes beside 'c' characters, r#"raw"# and multi-line strings
 
 
 JS = Rules(templates=True, regex=True, word_quote_guard=True, nested_comments=False,
            interpolation=False, triple_quotes=False, raw_prefix=False)
 DART = Rules(templates=False, regex=False, word_quote_guard=False, nested_comments=True,
              interpolation=True, triple_quotes=True, raw_prefix=True)
+RUST = Rules(templates=False, regex=False, word_quote_guard=False, nested_comments=True,
+             interpolation=False, triple_quotes=False, raw_prefix=False, rust=True)
+_RUST_CHAR = re.compile(r"'(?:\\(?:x[0-9A-Fa-f]{2}|u\{[^}'\n]*\}|[^xu\n])|[^\\'\n])'")
 
 
 class Masked(NamedTuple):
@@ -90,6 +95,8 @@ class _Scanner:
                 self.line_comment()
             elif pair == "/*":
                 self.block_comment()
+            elif self.rules.rust and char in "'\"":
+                self.rust_quote()
             elif char in "'\"":
                 self.quote()
             elif char == "`" and self.rules.templates:
@@ -144,6 +151,23 @@ class _Scanner:
         closer = char * 3 if triple else char
         self.string(start, len(closer), closer, multiline=triple,
                     interpolate=self.rules.interpolation and not raw, escapes=not raw)
+
+    def rust_quote(self) -> None:
+        start = self.pos
+        if self.src[start] == "'":
+            literal = _RUST_CHAR.match(self.src, start)
+            if literal is None:  # a lifetime or a loop label
+                self.pos += 1
+                return
+            self.blank(start + 1, literal.end() - 1)
+            self.pos = literal.end()
+            return
+        opened = start
+        while opened > 0 and self.src[opened - 1] == "#":
+            opened -= 1
+        raw = self.previous_word(opened) in ("r", "br", "cr")
+        closer = '"' + "#" * (start - opened) if raw else '"'
+        self.string(start, 1, closer, multiline=True, interpolate=False, escapes=not raw)
 
     def string(self, start: int, open_len: int, closer: str, multiline: bool,
                interpolate: bool, escapes: bool) -> None:

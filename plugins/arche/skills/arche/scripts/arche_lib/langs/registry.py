@@ -13,7 +13,7 @@ can import a JavaScript file and the reverse.
 """
 from __future__ import annotations
 
-from . import dart, go, jsonnet, jvm, python, sql, template, terraform, typescript, yaml_config
+from . import dart, go, jsonnet, jvm, python, rust, sql, template, terraform, typescript, yaml_config
 
 ADAPTERS = {
     "python": python,
@@ -21,6 +21,7 @@ ADAPTERS = {
     "javascript": typescript,
     "dart": dart,
     "go": go,
+    "rust": rust,
     "java": jvm,
     "kotlin": jvm,
     "sql": sql,

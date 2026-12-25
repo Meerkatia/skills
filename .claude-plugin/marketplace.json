@@ -11,7 +11,7 @@
         "source": "git-subdir",
         "url": "https://github.com/Meerkatia/arche.git",
         "path": "plugins/arche",
-        "sha": "381987a808189000b2a6c39f4f53ee9ba83147e4"
+        "sha": "11519b827108248a5877a456464d6a3478c08fc1"
       },
       "description": "Change one line of SQL. See what it affects. Trace downstream columns, tables and files before merging AI-generated changes.",
       "homepage": "https://github.com/Meerkatia/arche",
