@@ -29,7 +29,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, asdict, field
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 
 SKIP_DIRS = {
     ".git", "node_modules", "dist", "build", ".next", ".nuxt", ".svelte-kit", ".output",
@@ -184,7 +184,7 @@ PERSON_TABLE = re.compile(r"user|profile|customer|client|member|patient|employee
 PERSON_COL = re.compile(r"(user|owner|customer|client|profile|member|author|patient|employee|created_by|sender|recipient)(_id)?", re.I)
 PUBLIC_FORM = re.compile(r"waitlist|inquir|enquir|contact|feedback|submission|lead|reservation|newsletter|subscriber|comment|review|rsvp|survey|vote|analytics|event|page_?view|visit", re.I)
 PRIVATE_BUCKET = re.compile(r"doc|receipt|invoice|private|kyc|passport|licen[cs]e|resume|contract|medical|health|attach|upload|report|"
-                            r"statement|identity|id[-_]?card|signature|payslip|tax|bank|chat|message|record|evidence|proof|certificate", re.I)
+                            r"statement|[-_]files?$|identity|id[-_]?card|signature|payslip|tax|bank|chat|message|record|evidence|proof|certificate", re.I)
 OWNER_CHECK = re.compile(r"user\??\.id|userId|user_id|owner|created_by|author_id|org(?:anization)?_?id|team_?id|tenant|workspace_?id|"
                          r"member|claims\??\.sub|\.sub\b|is_?admin|\brole\b|auth\.uid", re.I)
 # A Convex file checks its caller if it reads the identity, calls a helper named like one, or takes a secret/code/session argument.
@@ -196,10 +196,15 @@ EDGE_GUARD = re.compile(r"getUser\(|getClaims|verify|signature|x-[a-z-]*(?:secre
                         r"timingSafeEqual|constructEvent|svix|hmac", re.I)
 PLACEHOLDER = re.compile(r"x{6,}|your[_\-]?|example|placeholder|dummy|changeme|<.*?>|\.\.\.", re.I)
 
+# a condition that is true for every row, however it is spelled
+ALWAYS_TRUE = re.compile(r"\b(using|with\s+check)\s*\(\s*\(*\s*(?:"
+                         r"([\w.\"]+)\s+is\s+not\s+null\s+or\s+\2\s+is\s+null|([\w.\"]+)\s+is\s+null\s+or\s+\3\s+is\s+not\s+null|"
+                         r"(\d+|'[^']*')\s*=\s*\4|([a-z_][\w.]*)\s*=\s*\5|not\s+false|true\s+or\s+[^()]*|(?:[^()]|\([^()]*\))*?\s+or\s+(?:true|1\s*=\s*1))\s*\)*\s*\)(?=\s*(?:;|with\b|using\b|$))", re.I)
+
 PUBLIC_PREFIX = r"(?:NEXT_PUBLIC_|VITE_|EXPO_PUBLIC_|REACT_APP_|PUBLIC_|NUXT_PUBLIC_|GATSBY_)"
 PUBLIC_SECRET_NAME = re.compile(
     r"\b(" + PUBLIC_PREFIX + r"[A-Z0-9_]*(?:SECRET|SERVICE_ROLE|PRIVATE|OPENAI|ANTHROPIC|GEMINI|GROQ|MISTRAL|"
-    r"REPLICATE|ELEVENLABS|STRIPE_SK|STRIPE_SECRET|RESEND|SENDGRID|TWILIO_AUTH|DATABASE_URL|DB_PASSWORD|ADMIN)[A-Z0-9_]*)\b")
+    r"DEEPSEEK|OPENROUTER|PERPLEXITY|COHERE|HUGGINGFACE|CLAUDE|(?<=_)AI_(?:API_)?(?=KEY|TOKEN)|(?<=_)LLM_(?:API_)?(?=KEY|TOKEN)|REPLICATE|ELEVENLABS|STRIPE_SK|STRIPE_SECRET|RESEND|SENDGRID|TWILIO_AUTH|DATABASE_URL|DB_PASSWORD|ADMIN)[A-Z0-9_]*)\b")
 PUBLIC_OK = re.compile(r"PUBLISHABLE|ANON|PUBLIC_KEY|SITE_KEY|MEASUREMENT|POSTHOG|SENTRY_DSN|MAPBOX", re.I)
 PUBLIC_NEEDS = re.compile(r"KEY|SECRET|TOKEN|PASSWORD|SERVICE_ROLE|DATABASE_URL|PRIVATE")
 
@@ -211,6 +216,691 @@ def b64json(seg: str) -> dict:
         return json.loads(base64.urlsafe_b64decode(seg + pad))
     except Exception:
         return {}
+
+
+# --------------------------------------------------------------------------- routes (any backend, not only Supabase)
+#
+# A small reader for servers: which routes exist, what stands in front of each one, and what the
+# handler does. It follows a route to its controller and one step further to the service it calls,
+# through relative imports. It never guesses: a handler it cannot find is not judged.
+
+JS_EXT = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
+WRITE = {"POST", "PUT", "PATCH", "DELETE", "ACTION"}
+SIGNED_IN = re.compile(r"auth|session|token|jwt|protect|log_?in|signed|current_?user|get_?user|require_?user|identity|clerk|passport|guard|verif|secur|api_?key|bearer", re.I)
+ROLE_GUARD = re.compile(r"admin|role|permission|authori[sz]e(?!d?_?user)|rbac|moderator|staff|superuser|\bcan[A-Z(]|abilit|owner|\bown[A-Z]|scope|polic|access|member|tenant|manager|seller|instructor|teacher|editor|doctor|restrict|\bonly|only\b|\ballow|\bgrant|\bis[A-Z]\w+(?<!Authenticated)(?<!LoggedIn)(?<!Auth)|\b\w*(?:auth|protect|guard|verify)\w*\(\s*(?!\)|'x'\s*,\s*\{|\{|supabase|options|config)[^)\s]", re.I)
+# inside a handler: something refuses people who are signed in but not entitled
+ROLE_LIST = r"(?-i:\b(?!\w*SERVICE_ROLE)[A-Z][A-Z_]*_(?:ROLES?|ONLY)\b)|x-[\w-]*(?:admin|internal|service)[\w-]*(?:key|secret|token)|"
+REFUSES = re.compile(ROLE_LIST + r"\b403\b|forbidden|\.roles?\b\s*(?:[!=]==?|\.|\?|\)|\]|not\b|in\b)|[\"']role[\"']\s*\]?\)?\s*[!=]=|\brole\s*(?:[!=]==?|not in\b|in\b)|(?:===?|!==?|includes\()\s*[\w.?!]*\brole\b|\w_?[rR]ole[\"']?\s*\]?\)?\s*(?:[!=]=|not in|in )|is_?admin|is_?staff|is_?superuser|permission|require_?(?:admin|role|owner|access|member)|"
+                     r"(?:assert|ensure|check|verify|can|has|authorize)_?(?:own|access|admin|role|permission|member|can|belongs|project|workspace|org|team)\w*\s*\(|not.{0,3}author|ownership", re.I)
+ADMIN_CHECK = re.compile(ROLE_LIST + r"(?:user|session|auth|me|caller|current_?user|token|payload|claims|decoded|profile|actor|viewer|member\w*|account|locals|request|req)\w*(?:!|\?)?(?:\.\w+(?:!|\?)?)*(?:\.|\[[\"'])(?:\w*role\w*|permissions?)\b|is_?admin|is_?staff|is_?superuser|require_?(?:admin|role)|(?:has|check|assert|verify|can|ensure)_?\w*(?:admin|role|permission|access|can)\w*\s*\(|\b(?:organization|org|tenant|team|company|workspace|school|clinic)_?id\b", re.I)
+SIGN_CHECK = re.compile(r"getUser\s*\(|getSession\w*\s*\(|getServerSession|getClaims|\bauth\s*\(|auth\.api|currentUser|getAuth\s*\(|getToken\s*\(|verifyIdToken|jwtVerify|jwt\.(?:verify|decode)|"
+                        r"\bverify\w*(?:Token|Jwt|Session|Auth|User)\w*\s*\(|\b(?:require|check|validate|ensure|with|assert|authenticate)_?\w*(?:User|Auth|Session|Login|Admin|Member|Identity|Caller|Principal|Token|Role|Permission)\w*\s*\(|authenticate\w*\s*\(|"
+                        r"\bget_?(?:current|auth\w*?|session|server|signed_?in|logged_?in|request|my|active|optional|verified)?_?(?:user|session|auth|member|viewer|identity|caller|principal|actor|account)(?:_?(?:id|session|info|or\w+|from\w+|by_?(?:token|session)\w*))?\s*\(|"
+                        r"req(?:uest)?\.(?:user|session|auth|userId)\b|ctx\.(?:state\.)?user\b|locals\.user|c\.get\(\s*[\"'](?:user|session|auth|jwt)|\b401\b|authorization|constructEvent|signature|timingSafeEqual|CRON_SECRET|x-[a-z-]*(?:secret|key|token)|api_?key", re.I)
+CALLER_WORD = r"(?:user|session|currentUser|current_user|authUser|auth_user|auth|me|caller|claims|payload|decoded|viewer|actor|principal|account|profile|dbUser|token|tokenData|jwtPayload|identity)"
+CALLER_USE = re.compile(r"\b(?:req|request|ctx|c|context|event|res)\.(?:state\.|locals\.|context\.|var\.)?(?:user|auth|session|userId|user_id|uid|account|currentUser|jwt)\b(?!\s*(?:=[^=>]|\?\.?\s*\)|[!=]==?\s*(?:null|undefined)))|"
+                        r"\b(?:req|request)\.(?:application|client|tenant|org\w*|customer|company|store|shop|merchant|workspace|project|member|student|teacher|employee|admin|agent|identity|principal|claims|apiKey|device|participant)\b(?!\s*=[^=])|"
+                        r"\b[aA]uthorization[\"']?\s*:\s*[`\"'\w]|"
+                        r"\b" + CALLER_WORD + r"!?\??\.(?:user!?\??\.)?(?:_?\w*[iI]d|sub|uid|email|role\w*|org\w*|tenant\w*|team\w*|workspace\w*|is_?[aA]dmin|username|company\w*)\b|"
+                        r"\b(?:user|session|current_user|payload|claims)\[[\"'](?:id|_id|sub|user_id|uid|email|role|user)[\"']\]|"
+                        r"c\.get\(\s*[\"'](?:user\w*|session|auth|jwtPayload|tenant\w*|org\w*)[\"']|res\.locals")
+PRIVATE_RES = re.compile(r"user|profile|customer|client|patient|member|employee|account|order|payment|invoice|billing|subscription|contract|message|chat|conversation|thread|"
+                         r"contact|lead|application|booking|reservation|appointment|claim|medical|prescription|salary|payroll|document|file|upload|note|address|wallet|transaction|transfer|"
+                         r"ticket|report|notification|setting|card|loan|expense|receipt|statement|session|credential|secret|api-?_?key|deposit|withdraw", re.I)
+OPEN_PATH = re.compile(r"(?<![a-z])(?:upvotes?|downvotes?|reposts?|follow|unfollow|track|view|views|check|event|events|like|likes|vote|votes|quote|search|share|install|setup|status|health|ping|metrics?|public|seed|demo|guest|lookup|validate|cron|socket|token|survey|feedback|contact|submissions?|submit|support)(?![a-z])|log-?_?in|log-?_?out|register|sign-?_?(?:up|in|out)|/auth\b|oauth|forgot|reset|verify|verification|confirm|webhook|callback|newsletter|subscribe|waitlist|analytics|"
+                       r"refresh|otp|password|rsvp|inquir|enquir|csrf|captcha|anonymous|estimate|graphql|trpc|inngest|uploadthing|revalidate|preview", re.I)
+DB_OP = re.compile(r"\.(?:find\w*|get\w*|select|where|update\w*|delete\w*|destroy|remove\w*|query|execute|scalar\w*|first|one\w*|all|run|filter\w*|save|create\w*|insert\w*|upsert|add|put|set)\s*\(|\b(?:select|update|delete|insert)\b.{0,40}\b(?:from|set|into)\b|\bdb\b|service|repo", re.I)
+PRIV_FIELD = re.compile(r"\b(?:role|roles|isAdmin|is_admin|is_superuser|isStaff|is_staff|permissions|credits|balance|plan|tier|isPremium|is_premium|isVerified|is_verified|emailVerified)\b")
+USER_RES = re.compile(r"user|profile|(?<![\w-])accounts?\b(?!-)|register|sign-?up|member|employee|customer|/me\b", re.I)
+# middleware that never decides who may call: its options must not read as a guard
+NEUTRAL = re.compile(r"\s*(?:\(?\s*(?:require\(\s*[\"'])?(?:helmet|cors|morgan|express|compression|cookie\w*|body\w*|session|csrf|csurf|hpp|xss\w*|mongoSanitize|\w*[lL]imit\w*|\w*[lL]ogger\w*|\w*[uU]pload\w*|multer|static|serve\w*|passport\.initialize|passport\.session|i18n\w*|favicon|flash|secureHeaders|prettyJSON|timing|request[iI]d\w*|metrics\w*|error\w*|not[fF]ound\w*)\b)")
+PRICE_FIELD = r"(?:price|unit_?price|total|total_?price|total_?amount|sub_?total|amount|discount|discount_?percent|shipping_?(?:cost|fee)|grand_?total)"
+SHOP_PATH = re.compile(r"order|checkout|cart|purchase|payment|booking|escrow|invoice/pay", re.I)
+
+
+# words a guard's text may hold without deciding who may call
+KNOWN_GUARD = re.compile(r"auth(?!ori[sz]e)|session|token|jwt|protect|log_?in|signed|current_?user|get_?user|require_?user|identity|clerk|passport|verif|bearer|valid|schema|zod|joi|celebrate|param|query|body|check|parse|sanit|async|wrap|handle|catch|"
+                         r"middleware|cache|^(?:io|req|res|next)$|upload|limit|log|response_model|status|tags|summary|description|prefix|depends|security|include_in|deprecated|responses|dependencies|name|operation|user$|user_?model|optional", re.I)
+PY_CALLER = re.compile(r"(?:Depends|Security)\(\s*(?:\w+\.)*\w*(?:user|auth|bearer|api_?key|credential|token|principal|identity|claims|admin|actor|member|caller|tenant|role)", re.I)
+HELPER_GUARD = re.compile(r"(?:\bawait\s+(?:\w+\.)?|\(\s*|=\s*)\w*(?:Owned|Owner|Authori[sz]ed|Accessible|Permission|Permitted|Access|Admin|Member|Tenant|Workspace|Compan(?:y|ies)|Organi[sz]ation|Scoped|_owned|_owner|_member|_access|_tenant|_company|_admin)\w*\s*\(|\bauthori[sz]ed[A-Z_]\w*\s*\(")
+SIGNED_HELPER = re.compile(r"(?:\bawait\s+|=\s*|^\s*)(?:require|page|ensure|assert|current|guard|protect|with|my|session)\w*(?:User|Auth|Session|Identity|Login|SignedIn|Principal|Guard|Page|Voter|Actor)\w*\s*\(", re.M)
+
+
+def guard_text(a: str) -> str:
+    """One guard, its strings shortened so that words inside them do not count as code."""
+    return re.sub(r"\"[^\"\n]*\"|'[^'\n]*'|`[^`]*`", "'x'", a)[:600]
+
+
+@dataclass
+class Route:
+    method: str
+    path: str
+    file: str
+    line: int
+    guards: str          # everything that runs before the handler, as text
+    own: str             # the handler itself, comments blanked
+    deep: str            # the handler plus the services it calls
+    where: str = ""      # file of the handler
+    where_line: int = 0
+    params: str = ""     # Python: the function's parameters
+    caller: str = ""     # Python: the parameter that holds the signed-in user
+    upstream_unknown: bool = False
+
+
+def _spaces(m: re.Match) -> str:
+    return re.sub(r"[^\n]", " ", m.group(0))
+
+
+def code_only(t: str, rel: str) -> str:
+    """The file with comments blanked, offsets kept."""
+    if rel.endswith(".py"):
+        t = re.sub(r"(?m)^[ \t]*(\"{3}|'{3}).*?\1", _spaces, t, flags=re.S)      # docstrings
+        return re.sub(r"(?m)(?:^|(?<=\s))#[^\n\"']*$", _spaces, t)
+    t = re.sub(r"(?<![\"'`*\w/])/\*.*?\*/", _spaces, t, flags=re.S)
+    t = re.sub(r"\(\s*(req|request|c|ctx)\s+as\s+[\w.<>, \[\]&|]+\)(?=\s*[.?])", r"\1", t)       # (req as AuthedRequest).userId
+    return re.sub(r"(?m)(?<![:\"'`\\/])//[^\n]*", _spaces, t)
+
+
+def split_args(t: str, i: int) -> tuple[list[str], int]:
+    """Arguments of the call whose `(` is at i, and the index after its `)`."""
+    out, depth, start, j, end = [], 0, i + 1, i, min(len(t), i + 40000)
+    while j < end:
+        c = t[j]
+        if c in "\"'`":
+            k = j + 1
+            while k < end and t[k] != c and not (c != "`" and t[k] == "\n"):
+                k += 2 if t[k] == "\\" else 1
+            j = k + 1
+            continue
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth == 0:
+                if t[start:j].strip():
+                    out.append(t[start:j].strip())
+                return out, j + 1
+        elif c == "," and depth == 1:
+            out.append(t[start:j].strip())
+            start = j + 1
+        j += 1
+    return out, end
+
+
+def block_from(t: str, i: int) -> str:
+    """The definition that starts on the line of i: up to the line that closes it at the same indent."""
+    bol = t.rfind("\n", 0, i) + 1
+    indent = re.match(r"[ \t]*", t[bol:]).group(0)
+    m = re.compile(r"\n" + re.escape(indent) + r"[}\])][^\n]*").search(t, i)
+    eol = t.find("\n", i)
+    first = t[i:eol if eol > 0 else len(t)]
+    if first.count("{") and first.count("{") == first.count("}") and first.rstrip().endswith((";", "}", ")", ",")):
+        return first
+    # `async function f(\n  a,\n) {` closes its parameter list first: go on to the body's own brace
+    while m and re.match(r"\n[ \t]*\)[^\n]*\{\s*$|\n[ \t]*\}[^\n]*(?:\{|=>)\s*$|\n[ \t]*\}\s*,\s*$", m.group(0)) and m.end() - i < 20000:
+        n = re.compile(r"\n" + re.escape(indent) + r"[}\])][^\n]*").search(t, m.end())
+        if not n:
+            break
+        m = n
+    return t[i:m.end() if m else min(len(t), i + 6000)]
+
+
+class Server:
+    """Routes of a repository, resolved through its imports."""
+
+    def __init__(self, contents: dict[str, str]):
+        self.src = {r: code_only(t, r) for r, t in contents.items()
+                    if r.endswith(JS_EXT + (".py",)) and not is_example_file(r) and not re.search(r"\.d\.ts$|\.min\.js$|(^|/)(scripts?|seeds?|migrations?|generated|public|solutions?|mocks?|fixtures?|templates?)/|mock\w*\.\w+$", r, re.I)}
+        self.imports = {r: self._imports(r, t) for r, t in self.src.items() if r.endswith(JS_EXT)}
+        self.routes: list[Route] = []
+        # FastAPI dependencies, by name: what they ask for and what they do
+        py = "\n".join(t for r, t in self.src.items() if r.endswith(".py") and re.search(r"\bDepends\b|\bSecurity\b", t))
+        self.alias = {m.group(1): " ".join(split_args(py, m.end() - 1)[0]) for m in re.finditer(r"(?m)^(\w+)\s*(?::\s*TypeAlias\s*)?=\s*(?:Annotated\s*\[|(?=(?:Depends|Security)\s*\()\w+\s*\()", py)}
+        self.alias.update({m.group(1): m.group(2) for m in re.finditer(r"(?m)^(\w+)\s*=\s*((?:Depends|Security)\([^\n]*\))\s*$", py)})
+        self.deps = {}
+        for m in re.finditer(r"(?m)^([ \t]*)(?:async\s+)?def\s+(\w+)\s*\(", py):
+            sig, k = split_args(py, m.end() - 1)
+            if any(re.search(r"\bDepends\b|\bSecurity\b", self.named(a)) for a in sig):
+                self.deps[m.group(2)] = sig
+        self.mounts: dict[str, list[tuple[str, str, str]]] = {}   # router file -> (prefix, guards, mounting file)
+        for r, t in self.src.items():
+            if r.endswith(JS_EXT) and re.search(r"\.(?:use|route|register)\s*\(", t):
+                self._find_mounts(r, t)
+        for r, t in self.src.items():
+            if r.endswith(".py"):
+                self._python(r, t)
+            else:
+                if re.search(r"\b(?:express|fastify|hono|koa|@koa/router|elysia|polka|restify)\b|Router\s*\(", t, re.I):
+                    self._express(r, t)
+                self._next(r, t)
+                if re.search(r"createServer\s*\(|req\.method\s*===", t) and not re.search(r"[\"']express[\"']|(^|/)(app|pages)/", t[:3000] + r):
+                    self._plain_node(r, t)
+        mw = [t for r, t in contents.items() if re.search(r"(^|/)(middleware|proxy)\.(ts|js|mjs)$", r)]
+        self.next_guarded = any(SIGN_CHECK.search(t) or SIGNED_IN.search(t) for t in mw)
+
+    # -- imports
+    def named(self, a: str) -> str:
+        """A parameter with its type alias written out: `user: CurrentUser` -> what CurrentUser stands for."""
+        ty = re.match(r"\s*(?:\w+\s*:\s*)?(\w+)\s*(?:=|$)", a)
+        return a + " = " + self.alias[ty.group(1)] if ty and ty.group(1) in self.alias else a
+
+    def asks_who(self, a: str, depth: int = 0) -> bool:
+        """Does this dependency itself depend on the caller? `note = Depends(get_owned_note)` does."""
+        return depth < 4 and any(PY_CALLER.search(d) or self.asks_who(d, depth + 1)
+                                 for fn in re.findall(r"\b(?:Depends|Security)\(\s*(?:\w+\.)*(\w+)", self.named(a))
+                                 for d in map(self.named, self.deps.get(fn, [])))
+
+    def _file(self, base: str, spec: str) -> str | None:
+        if spec.startswith("."):
+            p = [os.path.normpath(os.path.join(os.path.dirname(base), spec)).replace(os.sep, "/")]
+        elif spec.startswith(("@/", "~/")):
+            top = re.match(r"(.*?)(?:src|app)/", base)
+            pre = top.group(1) if top else ""
+            p = [pre + "src/" + spec[2:], pre + spec[2:]]
+        else:
+            return None
+        for q in p:
+            q = re.sub(r"\.(?:js|mjs|cjs|ts)$", "", q)
+            for ext in (".ts", ".js", ".tsx", ".mjs", ".cjs", ".jsx", "/index.ts", "/index.js"):
+                if q + ext in self.src:
+                    return q + ext
+        return None
+
+    def _imports(self, rel: str, t: str) -> dict[str, tuple[str, str]]:
+        out: dict[str, tuple[str, str]] = {}
+        for m in re.finditer(r"import\s+(?:type\s+)?([^;\"']{1,1500}?)\s+from\s*[\"']([^\"']+)[\"']|(?:const|let|var)\s+(\w+|\{[^}]*\})\s*=\s*require\(\s*[\"']([^\"']+)[\"']\s*\)", t):
+            names, spec = m.group(1) or m.group(3), m.group(2) or m.group(4)
+            f = self._file(rel, spec)
+            if not f:
+                continue
+            br = re.search(r"\{(.*)\}", names, re.S)
+            for part in (br.group(1).split(",") if br else []):
+                a = re.split(r"\s+as\s+|\s*:\s*", part.strip().replace("type ", ""))
+                if a[0]:
+                    out[a[-1]] = (f, a[0])
+            rest = re.sub(r"\{.*\}", "", names, flags=re.S)
+            for nm in re.findall(r"\*\s+as\s+(\w+)|(\w+)", rest):
+                out[nm[0] or nm[1]] = (f, "*")
+        return out
+
+    # -- definitions
+    def _define(self, rel: str, name: str) -> tuple[str, int] | None:
+        t = self.src.get(rel)
+        if t is None or not re.fullmatch(r"[\w$]+", name or ""):
+            return None
+        n = re.escape(name)
+        m = re.search(r"(?m)(?:^[ \t]*|;[ \t]*)(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*" + n + r"\b"
+                      r"|^[ \t]*(?:export\s+)?(?:const|let|var)\s+" + n + r"\s*(?::[^=\n]+)?=(?!=)"
+                      r"|^[ \t]*(?:module\.)?exports\." + n + r"\s*="
+                      r"|^[ \t]*(?:public\s+|private\s+|static\s+)*(?:async\s+)?" + n + r"\s*(?:=\s*async\b|:\s*async\b|:\s*\(|=\s*\(|\([^;\n]*\{\s*$|\(\s*$|\([^;\n]*\)\s*:\s*Promise)", t)
+        if m:
+            start = m.start() + len(re.match(r"[\s;]*", m.group(0)).group(0))
+            return block_from(t, start), line_of(t, start)
+        im = self.imports.get(rel, {}).get(name)
+        if im and im[0] != rel:
+            return self._define(im[0], im[1]) if im[1] != "*" else None
+        return None
+
+    def _call_target(self, rel: str, obj: str, fn: str) -> tuple[str, int, str] | None:
+        im = self.imports.get(rel, {}).get(obj or fn)
+        if im:
+            d = self._define(im[0], fn if obj else (im[1] if im[1] != "*" else fn))
+            return (*d, im[0]) if d else None
+        d = self._define(rel, fn)
+        return (*d, rel) if d else None
+
+    def _deep(self, rel: str, body: str) -> str:
+        out, seen = [body], set()
+        for obj, fn in re.findall(r"\b(?:(\w+)\.)?(\w+)\s*\(", body):
+            if (obj, fn) in seen or len(seen) > 40 or fn in ("if", "for", "while", "switch", "catch", "return", "function", "json", "status", "send", "next"):
+                continue
+            seen.add((obj, fn))
+            if obj in ("req", "res", "console", "Math", "JSON", "Object") or not (obj in self.imports.get(rel, {}) or fn in self.imports.get(rel, {}) or not obj or obj == "this"):
+                continue
+            d = self._call_target(rel, "" if obj == "this" else obj, fn)
+            if d and d[0] != body:
+                out.append(d[0][:8000])
+        return "\n".join(out)[:60000]
+
+    def _handler(self, rel: str, arg: str, at: int) -> tuple[str, str, int] | None:
+        """(code, file, line) of a handler given inline, by name, or inside a wrapper such as asyncHandler(...)."""
+        if re.search(r"=>|\bfunction\b", arg):
+            return arg, rel, at
+        m = re.fullmatch(r"(?:(?:\w+\.)?(\w+)\(\s*)?(?:(\w+)\.)?(\w+)(?:\.bind\([^)]*\))?(?:\s*\))?", arg.strip())
+        if not m:
+            return None
+        d = self._call_target(rel, m.group(2) or "", m.group(3))
+        return (d[0], d[2], d[1]) if d else None
+
+    # -- Express, Fastify, Hono, Koa
+    def _uses(self, t: str, upto: int, path: str | None = None) -> str:
+        """Middleware switched on for the whole file before this point."""
+        out = []
+        for m in re.finditer(r"\b\w+\.(?:use|addHook|register)\s*\(", t[:upto]):
+            args, _ = split_args(t, m.end() - 1)
+            if args and args[0][:1] in "\"'`":
+                pre = args[0].strip("\"'`").rstrip("*").rstrip("/")
+                if path is None or not path.startswith(pre):
+                    continue
+                args = args[1:]
+            elif args and "addHook" in m.group(0):
+                args = args[1:]
+            if len(args) == 1 and args[0] in self._routers(t):
+                continue
+            out += args
+        return "\n".join(guard_text(a) for a in out if not NEUTRAL.match(a))
+
+    def _routers(self, t: str) -> set[str]:
+        return set(re.findall(r"(\w*[rR]out\w*)", t))
+
+    def _find_mounts(self, rel: str, t: str) -> None:
+        for m in re.finditer(r"\b\w+\.(?:use|route|register)\s*\(", t):
+            args, _ = split_args(t, m.end() - 1)
+            pre = ""
+            if args and args[0][:1] in "\"'`":
+                pre, args = args[0].strip("\"'`"), args[1:]
+            if not args:
+                continue
+            opt = re.search(r"prefix\s*:\s*[\"'`]([^\"'`]+)", args[-1])
+            if opt:
+                pre, args = opt.group(1), args[:-1]
+            if not args:
+                continue
+            target = args[-1]
+            rq = re.fullmatch(r"require\(\s*[\"']([^\"']+)[\"']\s*\)(?:\.\w+)?", target)
+            f = self._file(rel, rq.group(1)) if rq else None
+            nm = re.match(r"(\w+)(?:\.\w+|\(\))*$", target)
+            if not f and nm:
+                f = self.imports.get(rel, {}).get(nm.group(1), (None,))[0]
+            if f and f != rel and re.search(r"Router\s*\(|new\s+(?:Hono|Elysia)|\.(?:get|post)\s*\(\s*[\"'`]/|\.use\(", self.src.get(f, "")):
+                self.mounts.setdefault(f, []).append((pre, self._uses(t, m.start(), pre or "/") + " " + " ".join(guard_text(a) for a in args[:-1] if not NEUTRAL.match(a)), rel))
+
+    def _prefixes(self, rel: str, depth: int = 0) -> list[tuple[str, str]]:
+        if depth > 4 or rel not in self.mounts:
+            return [("", "")]
+        out = []
+        for pre, guards, by in self.mounts[rel][:4]:
+            for p2, g2 in self._prefixes(by, depth + 1):
+                out.append((p2.rstrip("/") + "/" + pre.strip("/") if pre.strip("/") else p2, g2 + " " + guards))
+        return out
+
+    def _express(self, rel: str, t: str) -> None:
+        pre, up = self._prefixes(rel)[0]
+        is_app = re.search(r"\bexpress\s*\(\s*\)|\.listen\s*\(|new\s+Hono\b|[fF]astify\s*\(", t) is not None
+        found = [(m.start(), m.group(2), m.group(4), m.group(0).index("(") + m.start())
+                 for m in re.finditer(r"\b(\w+)\s*\.\s*(get|post|put|patch|delete)\s*(?:<[^>(]*>)?\(\s*([\"'`])([^\"'`\n]*)\3\s*,", t)
+                 if not re.search(r"axios|http|client|api$|cache|redis|store|map|config|headers|params", m.group(1), re.I) or re.search(re.escape(m.group(1)) + r"\s*=\s*(?:new\s+\w+|express|\w*\.?Router)", t)]
+        for pos, meth, path, paren in found:
+            if re.search(r"\+=\s*[\"'`]", t[t.rfind("\n", 0, pos) + 1:pos]):
+                continue        # a generator writing somebody else's server
+            args, _ = split_args(t, paren)
+            self._add(rel, t, pos, meth, path, args[1:], pre, up, is_app)
+        for m in re.finditer(r"\.route\(\s*[\"'`]([^\"'`]*)[\"'`]\s*\)", t):
+            j = m.end()
+            while True:
+                n = re.compile(r"\s*\.\s*(get|post|put|patch|delete|all)\s*\(").match(t, j)
+                if not n:
+                    break
+                args, j = split_args(t, n.end() - 1)
+                self._add(rel, t, n.start() + len(n.group(0)) - len(n.group(0).lstrip()), n.group(1), m.group(1), args, pre, up, is_app)
+
+    def _add(self, rel, t, pos, meth, path, args, pre, up, is_app) -> None:
+        if not args:
+            return
+        full = (pre.rstrip("/") + "/" + path.strip("/")).rstrip("/") or "/"
+        h = self._handler(rel, args[-1], line_of(t, pos))
+        if not h:
+            return
+        self.routes.append(Route(meth.upper(), full if full.startswith("/") else "/" + full, rel, line_of(t, pos),
+                                 f"{up} {self._uses(t, pos, path)} {' '.join(guard_text(a) for a in args[:-1] if not NEUTRAL.match(a))} " + (re.match(r"[\w.]*", args[-1]).group(0) if not re.match(r"async|function|\(", args[-1]) and "(" in args[-1] else ""),
+                                 h[0], self._deep(h[1], h[0]), h[1], h[2], upstream_unknown=not is_app and rel not in self.mounts))
+
+    # -- Next.js route handlers and server actions
+    def _next(self, rel: str, t: str) -> None:
+        m = re.search(r"(?:^|/)app/(.*?)/?route\.(?:ts|js|tsx|mjs)$", rel)
+        if m:
+            path = "/" + re.sub(r"\([^)]*\)/?", "", m.group(1))
+            for f in re.finditer(r"(?m)^export\s+(?:async\s+)?(?:function|const)\s+(GET|POST|PUT|PATCH|DELETE)\b", t):
+                body = block_from(t, f.start())
+                w = re.match(r"export\s+const\s+\w+\s*(?::[^=]+)?=\s*([\w.]+)\s*\(", body)
+                self.routes.append(Route(f.group(1), path, rel, line_of(t, f.start()), w.group(1) if w else "", body, self._deep(rel, body), rel, line_of(t, f.start())))
+            return
+        m = re.search(r"(?:^|/)app/(.*\[\w+\].*?)/?page\.(?:tsx|jsx|js)$", rel)
+        d = m and re.search(r"export\s+default\s+(?:async\s+)?(?:function\b|\w+)", t)
+        if d and not re.search(r"[\"']use client[\"']", t[:300]):
+            body = t[d.start():]
+            self.routes.append(Route("GET", "/" + re.sub(r"\([^)]*\)/?", "", m.group(1)), rel, line_of(t, d.start()), "", body, self._deep(rel, t), rel, line_of(t, d.start())))
+            return
+        m = re.search(r"(?:^|/)pages/(api/.*)\.(?:ts|js)$", rel)
+        if m:
+            d = re.search(r"export\s+default\s+", t)
+            if d:
+                self.routes.append(Route("ANY", "/" + m.group(1), rel, line_of(t, d.start()), "", t, self._deep(rel, t), rel, line_of(t, d.start())))
+            return
+        if re.match(r"\s*[\"']use server[\"']", t):
+            for f in re.finditer(r"(?m)^export\s+(?:async\s+function\s+(\w+)|const\s+(\w+)\s*=\s*(?:async\s*)?\()", t):
+                body = block_from(t, f.start())
+                i = body.find("(")
+                args = split_args(body, i)[0] if i >= 0 else []
+                self.routes.append(Route("ACTION", (f.group(1) or f.group(2)) + "()", rel, line_of(t, f.start()), "", body, self._deep(rel, body), rel, line_of(t, f.start()), ", ".join(args)))
+
+    # -- a server written on Node's http module
+    def _plain_node(self, rel: str, t: str) -> None:
+        rx = {m.group(1): re.sub(r"\([^)]*\)", ":id", m.group(2).replace("\\/", "/")).strip("^$") for m in re.finditer(r"(?:const|let)\s+(\w+)\s*=\s*(?:\w+\.match\(\s*)?/(\^?(?:\\/|[^/\n])+)/\w*(?:\.exec\(|\s*\))", t)}
+        spans: list[tuple[int, int]] = []
+        for m in re.finditer(r"\bif\s*\(", t):
+            args, j = split_args(t, m.end() - 1)
+            cond = ", ".join(args)
+            p = re.search(r"(?:path\w*|url\w*|route)\b[\w.]*\s*(?:===|==|\.startsWith\()\s*[\"'`](/[^\"'`]*)[\"'`]", cond)
+            path = p.group(1) if p else next((v for k, v in rx.items() if re.search(r"\b" + k + r"\b", cond)), None)
+            if not path or not path.startswith("/") or not re.match(r"\s*\{", t[j:j + 5]):
+                continue
+            k = t.index("{", j)
+            end = split_args(t, k)[1]
+            body = t[k:end]
+            meth = re.search(r"method\s*===?\s*[\"'](\w+)[\"']", cond)
+            fn = max((x.start() for x in re.finditer(r"\bfunction\s+\w+\s*\(|=>\s*\{", t[:m.start()])), default=0)
+            before = "\n".join(l for l in t[fn:m.start()].split("\n") if SIGN_CHECK.search(l) and not re.search(r"^\s*(?:if|function|const\s+\w+\s*=\s*(?:async\s*)?\()", l))
+            before += "\n".join(t[a:m.start()] for a, b in spans if a < m.start() < b)    # checks at the top of an outer `if (path.startsWith("/admin"))`
+            spans.append((k, end))
+            self.routes.append(Route(meth.group(1).upper() if meth else "ANY", path, rel, line_of(t, m.start()), before, body, self._deep(rel, body), rel, line_of(t, m.start())))
+
+    # -- FastAPI and Flask
+    def _python(self, rel: str, t: str) -> None:
+        if not re.search(r"\bfastapi\b|\bflask\b|APIRouter|Blueprint", t, re.I):
+            return
+        mod = os.path.splitext(os.path.basename(rel))[0]
+        if mod == "__init__":
+            return
+        made = re.search(r"\b(?:APIRouter|FastAPI|Blueprint)\s*\(", t)
+        given = split_args(t, made.end() - 1)[0] if made else []
+        pre = "".join(re.findall(r"(?:url_)?prefix\s*=\s*[\"']([^\"']*)", " ".join(given))[:1])
+        up = " ".join(a for a in given if a.startswith("dependencies"))
+        for o, ot in self.src.items():
+            if o.endswith(".py") and "include_router" in ot:
+                alias = set(re.findall(r"from\s+[\w.]*\b" + re.escape(mod) + r"\s+import\s+(?:router\s+as\s+)?(\w+)", ot)) | {mod}
+                for m in re.finditer(r"include_router\s*\(", ot):
+                    args, _ = split_args(ot, m.end() - 1)
+                    if args and args[0].split(".")[0] in alias:
+                        extra = " ".join(args[1:])
+                        q = re.search(r"prefix\s*=\s*f?[\"']([^\"']*)", extra)
+                        pre = (q.group(1) if q else "") + pre
+                        up += " " + extra
+                        break
+        for m in re.finditer(r"(?m)^([ \t]*)@(\w+)\.(get|post|put|patch|delete|route)\s*\(", t):
+            args, j = split_args(t, m.end() - 1)
+            if not args or args[0][:1] not in "\"'":
+                continue
+            d = re.compile(r"\s*((?:@[^\n]*\n\s*)*)(?:async\s+)?def\s+(\w+)\s*\(").match(t, j)
+            if not d:
+                continue
+            sig, k = split_args(t, d.end() - 1)
+            e = re.compile(r"\n" + m.group(1) + r"(?=[^\s#)])").search(t, k)
+            body = t[k:e.start() if e else len(t)]
+            meth = m.group(3).upper()
+            if meth == "ROUTE":
+                mm = re.search(r"methods\s*=\s*\[([^\]]*)\]", " ".join(args))
+                meth = (re.findall(r"\w+", mm.group(1)) or ["GET"])[0].upper() if mm else "GET"
+            sigt = ", ".join(sig)
+            sig = [self.named(s) for s in sig]
+            caller = [s.split(":")[0].split("=")[0].strip() for s in sig if re.search(r"Depends|Security|CurrentUser|Annotated|User\b", s) and re.search(r"user|auth|token|principal|identity|claims|admin|actor|member|caller|viewer|account|profile|current_", s, re.I)
+                      and not re.search(r"form|get_db|session\b", s, re.I)]
+            caller += [n for n, ty in (map(str.strip, (s + ":").split(":")[:2]) for s in sig) if n not in caller and not re.search(r"Depends|Body|Query|Path", ty)
+                       and (re.search(r"^(?:Current|Auth|Org|Admin|Principal|Actor|Caller|Login|Signed|Verified|Active|Require)\w*|(?:Principal|Actor|Admin|CurrentUser|AuthUser)(?:Dep)?\b", ty) or n in ("principal", "actor", "current_user", "admin"))]
+            owned = [n for n, s in ((re.split(r"[:=]", s)[0].strip(), s) for s in sig) if n not in caller and self.asks_who(s)]
+            caller = owned + caller
+            args = args[:1] + [re.sub(r"\b(\w+)\b", lambda w: self.alias.get(w.group(1), w.group(1)), a) if a.startswith("dependencies") else a for a in args[1:]]
+            line = line_of(t, m.start() + len(m.group(1)))
+            path = pre.rstrip("/") + "/" + args[0].strip("\"'").strip("/")
+            guards = " ".join([up] + [guard_text(s) for s in sig if re.split(r"[:=]", s)[0].strip() in caller] + [ guard_text(" ".join(args[1:])), guard_text(d.group(1))] + [guard_text(s) for s in sig if re.search(r"Depends|Security|CurrentUser|Annotated", s) and not re.search(r"get_db|get_session|Session\s*=|OAuth2PasswordRequestForm", s)])
+            self.routes.append(Route(meth, re.sub(r"<(?:\w+:)?(\w+)>|\{(\w+)[^}]*\}", r":\1\2", path) or "/", rel, line, guards, body, body, rel, line, sigt, caller[0] if caller else ""))
+
+
+def request_names(r: Route) -> set[str]:
+    """Variables of a handler that hold what the client sent."""
+    b, out = r.own, set()
+    src = r"(?:await\s+)?(?:req|request|ctx\.request|c\.req)\.(?:body|query|params|json\(\)|query\(\)|param\(\)|parseBody\(\))"
+    whole = set(re.findall(r"(?:const|let|var)\s+(\w+)\s*(?::[^=\n]+)?=\s*" + src + r"(?:\s*\.catch\([^\n]*\))?\s*(?:as\s+[^;\n]+)?;?\s*(?:\n|$)", b))
+    for names in re.findall(r"(?:const|let|var)\s*\{([^}]*)\}\s*(?::[^=\n]+)?=\s*(?:" + src + (r"|(?:" + "|".join(map(re.escape, whole)) + r")\b(?!\.)" if whole else "") + r")", b):
+        out |= {re.split(r"[:=]", p)[-1 if ":" in p and "=" not in p else 0].strip().lstrip(".") for p in names.split(",")}
+    out |= set(re.findall(r"(?:const|let|var)\s+(\w+)\s*=\s*(?:String\(|Number\(|parseInt\()?\s*(?:req|request|c\.req)\.(?:body|query|params)\??\.\w+", b))
+    out |= set(re.findall(r"(?:const|let|var)\s+(\w+)\s*=\s*(?:String\(|Number\()?\s*(?:\w+\.)*(?:searchParams|formData|form|query)\.get\(", b))
+    for w in whole:
+        out |= set(re.findall(r"(?:const|let|var)\s+(\w+)\s*=\s*(?:String\(|Number\()?\s*" + re.escape(w) + r"\??\.\w+", b))
+    if r.file.endswith(".py"):
+        out |= {s.split(":")[0].split("=")[0].strip() for s in r.params.split(",") if s.strip() and not re.search(r"Depends|Request\b|Response\b|Session\b|BackgroundTasks|=\s*Security", s)}
+        out |= set(re.findall(r"(\w+)\s*=\s*request\.(?:args|form|json|values|query_params|get_json\(\))(?:\.get\(|\[)", b))
+    if r.method == "ACTION":
+        out |= {re.split(r"[:=]", s)[0].strip() for s in r.params.split(",")}
+    return {x for x in out if re.fullmatch(r"\w+", x or "")} | {w + "." for w in whole}
+
+
+def body_names(r: Route) -> set[str]:
+    """Expressions that are the whole request body, unchecked."""
+    b = r.own
+    out = {r"req\.body", r"request\.body", r"ctx\.request\.body"}
+    src = r"(?:await\s+)?(?:req|request|ctx\.request|c\.req)\.(?:body|json\(\))"
+    out |= {re.escape(x) for x in re.findall(r"(?:const|let|var)\s+(\w+)\s*(?::[^=\n]+)?=\s*" + src + r"(?:\s*\.catch\([^\n]*\))?\s*(?:as\s+[^;\n]+)?;?\s*(?:\n|$)", b)}
+    out |= {re.escape(x) for x in re.findall(r"\{[^}]*\.\.\.(\w+)\s*\}\s*(?::[^=\n]+)?=\s*" + src, b)}
+    return out
+
+
+def names_caller(r: Route, deep: bool = False) -> bool:
+    """Does the handler use who is calling for anything beyond 'is somebody signed in'?"""
+    if r.caller:
+        return r.caller != "_" and re.search(r"\b" + re.escape(r.caller) + r"\b", r.own) is not None
+    # the whole request goes to another function: what counts happens there
+    passed = [x for x in re.findall(r"(?<![\w.])((?:\w+\.)*\w+)\(\s*(?:req|request|c|ctx)\s*[,)]", re.sub(r"^[^{=]*?(?:=>|\{)", "", r.own, count=1))
+              if not SIGN_CHECK.search(x + "()") and not re.search(r"limit|log|parse|json|body|valid|ip\b|next|status|param|query|header|cookie", x, re.I)]
+    if passed and not deep:
+        return names_caller(r, True) or r.deep == r.own or SIGN_CHECK.search(r.deep[len(r.own):]) is not None
+    b = re.sub(r"if\s*\(\s*!\s*[\w.?!]+(?:\s*\|\|\s*![\w.?!]+)*\s*\)", " ", r.deep if deep else r.own)
+    if CALLER_USE.search(b):
+        return True
+    for names in re.findall(r"(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:await\s+)?(?:auth|getAuth|currentUser|require\w*|get\w*(?:User|Session|Auth)\w*|req\.(?:user|auth))\b", b) + \
+            re.findall(r"(?:(?:const|let|var)\s+|(?<=\n)\s*)(\w*(?:[uU]ser|[oO]wner|[mM]ember|[aA]uth|[cC]aller|[sS]ession|[oO]rg|[tT]enant)\w*)\s*=\s*(?:await\s+)?(?!(?:prisma|db|User|Users|knex|pool|req\.(?:body|params|query))\b)[\w.]+\s*\(", b):
+        for n in re.split(r"[,:]", names):
+            n = n.strip()
+            if re.fullmatch(r"\w+", n) and len(re.findall(r"\b" + n + r"\b", b)) >= 2:
+                return True
+    return False
+
+
+def route_leads(contents: dict[str, str]):
+    """Yield (rule, title, severity, file, line, why, fix, evidence) for what the routes show."""
+    sv = Server(contents)
+    routes = sv.routes
+    if not routes:
+        return
+    # one repository can hold several apps: judge each by its own sign-in and sign-up
+    tops = sorted({os.path.dirname(f) for f in contents if os.path.basename(f) in ("package.json", "requirements.txt", "pyproject.toml")}, key=len, reverse=True)
+
+    def app_of(f):
+        return next((d for d in tops if not d or f.startswith(d + "/")), "")
+    everything = "\n".join(sv.src.values())
+    apps = {}
+    for top in {app_of(r.file) for r in routes}:
+        mine = [r for r in routes if app_of(r.file) == top]
+        paths = " ".join(r.path for r in mine)
+        files = [f for f in contents if app_of(f) == top or not top]
+        text_ = "\n".join(sv.src[f] for f in files if f in sv.src)
+        apps[top] = (
+            # can a stranger get an account? If not, "any signed-in user" is the owner and their staff
+            re.search(r"/(?:register|registration|sign-?_?up|join)\b", paths + " " + " ".join("/" + os.path.splitext(f)[0] for f in files), re.I) is not None or
+            re.search(r"\bsignUp\w*\s*\(|createUserWith|@clerk/|(?:Google|GitHub|Github|Discord|Facebook|Apple)(?:Provider)?\(\{|<SignUp\b", text_) is not None,
+            re.search(r"log-?_?in|sign-?_?in|/auth|/token", paths, re.I) is not None or any(SIGNED_IN.search(r.guards) for r in mine))
+    unknown_guard = any(re.search(r"\.use\([^)]*(?:auth|protect|jwt|session)", t, re.I) for t in sv.src.values())
+    models = "\n".join(t for f, t in contents.items() if re.search(r"schema|model|entit|types|\.prisma$|\.sql$", f, re.I))
+    buckets: dict[tuple, list] = {}
+
+    def put(rule, r, sev, title, at=None):
+        # `at`: where in the handler, so that the line shown is the line to read
+        line = (r.where_line or r.line) + (r.own[:at].count("\n") if at is not None else 0)
+        buckets.setdefault((rule, r.file, title, sev), []).append((r, line))
+
+    for r in routes:
+        signs_up, has_login = apps[app_of(r.file)]
+        path, low = r.path, r.path.lower()
+        webhook = re.search(r"webhook|cron|stripe", low + r.file.lower())
+        idp = re.search(r":\w+|\[\w+\]", path) or (r.method == "ACTION" and re.search(r"\b\w*[iI]d\b", r.params))
+        body = r.own + "\n" + r.deep
+        role = ROLE_GUARD.search(r.guards) or REFUSES.search(body)
+        in_guard = SIGNED_IN.search(r.guards) is not None
+        signed = in_guard or bool(r.caller) or SIGN_CHECK.search(r.own) is not None
+        res = [s for s in re.split(r"/", path) if s and not re.match(r"[:\[]|api$|v\d+$", s)]
+        res = res[:1] + [s for s in res[1:] if not re.fullmatch(r"(?:by-?)?users?(?:-?id)?|me", s, re.I)]    # /gigs/user/:id is about gigs
+        what = res[-1] if res else ""
+        if r.method == "ACTION":
+            what = re.sub(r"^(?:get|fetch|update|delete|remove|create|add|edit|set|save|toggle|mark)|ById|Action|\(\)", "", path) or path
+        page = re.search(r"(^|/)page\.\w+$", r.file) is not None
+        writes = (r.method in WRITE and r.method != "ACTION") or (r.method == "ACTION" and not re.match(r"(?:get|fetch|list|load|check|is|has|find|search|read|count)(?![a-z])", path)
+                                                                  and re.search(r"\.(?:insert|update|delete|create|upsert|save|destroy|remove|execute)\w*\s*\(", body)) or (r.method == "ANY" and re.search(r"DELETE|PUT|PATCH", r.own))
+        caller = names_caller(r) or HELPER_GUARD.search(r.own) is not None or re.search(r"get\w*(?:Company|Org|Tenant|Workspace|Account|Business)\w*\(\s*req", r.own) is not None
+        # a guard whose name says nothing we know: it may well be the check, so stay silent
+        unknown = [w for w in re.findall(r"(?<![.\w'])([A-Za-z_]\w{2,})\b(?!\s*[:=.])", re.sub(r"\{.*\}", "", r.guards, flags=re.S)) if not KNOWN_GUARD.search(w) and w not in ("const", "let", "var", "await", "function", "new", "return", "caller")] if r.file.endswith(JS_EXT) else \
+                  re.findall(r"(?:Depends|Security)\(\s*(?:\w+\.)*(?!get_|(?!require_(?!user|auth|log_?in|session))\w*(?:user|auth|token|session|db|settings))(\w+)", r.guards)
+        rls = re.search(r"supabase", body, re.I) and not re.search(r"service_?role|admin_?client|createAdmin|supabase_?Admin|getAdmin|serviceClient", body, re.I)
+        admin = re.search(r"(^|/)admin(?![a-z])", low) is not None
+        openp = OPEN_PATH.search(low)
+        manage = (re.search(r"(?:users|members|employees|customers|accounts)(?:/[:\[]\w+\]?)?/(?:role|roles|permissions|ban|promote)$", low) and writes) or \
+                 (re.search(r"(?:^|/)(?:users|employees|customers)$", low) and r.method == "GET") or (re.search(r"(?:^|/)users/[:\[]\w+\]?$", low) and r.method == "DELETE")
+        nextjs = re.search(r"(^|/)(app|pages)/", r.file) and r.file.endswith(JS_EXT) and not in_guard
+
+        if webhook or not DB_OP.search(body) or unknown or rls or \
+                (page and not re.search(r"\b(?:prisma|db|sql|pool|knex|mongoose)\b\s*[.`(]|\b[A-Z]\w+\.find", r.own)):
+            pass
+        elif admin and not page and not role and not openp and not caller:
+            if signed:
+                put("PF030", r, "high" if signs_up else "low", "Admin route open to every signed-in user")
+            elif has_login and (writes or PRIVATE_RES.search(" ".join(res))) and not (nextjs and sv.next_guarded) and not (r.upstream_unknown and unknown_guard):
+                put("PF030", r, "critical", "Admin route with no check at all")
+        elif manage and not page and signed and not ROLE_GUARD.search(r.guards) and not ADMIN_CHECK.search(body) and (not caller or low.endswith("role")):
+            put("PF030", r, "high" if signs_up else "medium", "Managing users is open to everyone who is signed in")
+        elif not signed:
+            private = PRIVATE_RES.search(what) or (idp and PRIVATE_RES.search(" ".join(res)))
+            by_key = re.search(r"\b\w*[pP]ublic\w*\(|[tT]oken|[sS]ecret|accessCode|access_code|api_?[kK]ey", r.own) is not None
+            if has_login and not page and not by_key and not SIGNED_HELPER.search(r.own) and not openp and not (nextjs and sv.next_guarded) and not (r.upstream_unknown and unknown_guard) and not caller and not role:
+                if writes and idp:
+                    put("PF031", r, "high", "Rows can be changed or deleted without signing in")
+                elif not writes and private and re.search(r"^(?:all[-_]?|my[-_]?|get[-_]?)*(?:user|customer|order|invoice|payment|patient|employee|message|transaction|account|contract|booking|appointment|member|student|client|lead|conversation|chat)s?(?:[-_]?(?:list|all|history))?$", what, re.I) or \
+                        (not writes and re.search(r"(?:users?|customers?|accounts?|patients?|clients?)/[:\[]\w+\]?/(?:settings|orders|payments|invoices|messages|address(?:es)?|notifications|transactions|documents|preferences)$", low)):
+                    put("PF031", r, "high", "Private rows can be read without signing in")
+        elif idp and not role and not caller and not openp and not re.search(r"headers?\.get\(\s*[\"']authorization", r.own, re.I):
+            private = PRIVATE_RES.search(" ".join(res) if r.method != "ACTION" else what)
+            if writes or private:
+                sev = ("high" if private else "medium") if signs_up else "low"
+                put("PF029", r, sev, "Any signed-in user can " + ("change" if writes else "read") + " any row by its id")
+
+        # PF032: the whole request body becomes the row
+        checked = re.search(r"validat|schema|zod|celebrate|joi|dto|sanitiz|pick\(", r.guards, re.I)
+        users = USER_RES.search(low + " " + os.path.basename(r.where or r.file))
+        if writes and not checked and not webhook:
+            hit = None
+            if r.file.endswith(".py"):
+                loop = re.search(r"for\s+(\w+)\s*,\s*(\w+)\s+in\s+[\w.()]*(?:dict|model_dump|json|items)[^\n]*:\s*\n\s*(setattr\(\s*\w+\s*,\s*\1\s*,\s*\2)|\w+\(\s*\*\*\s*(?:await\s+request\.json\(\)|request\.(?:json|form)|\w+(?:\.(?:dict|model_dump)\([^)]*\))?)", r.own)
+                if loop:
+                    dumped = set(re.findall(r"(\w+)\.(?:model_dump|dict|items)\(|\*\*\s*(\w+)\b", r.own))
+                    dumped = {x for pair in dumped for x in pair if x}
+                    for ty in [ty for n, ty in re.findall(r"(\w+)\s*:\s*(?:Annotated\[)?(\w+)", ", ".join(a for a in split_args("(" + r.params + ")", 0)[0] if not re.search(r"Depends|Security", a))) if n in dumped]:
+                        c = re.search(r"class\s+" + re.escape(ty) + r"\s*\(([^)]*)\)\s*:((?:\n[ \t]+[^\n]*|\n\s*(?=\n))+)", everything)
+                        base = re.search(r"class\s+" + re.escape(c.group(1).strip()) + r"\s*\([^)]*\)\s*:((?:\n[ \t]+[^\n]*)+)", everything) if c else None
+                        f = PRIV_FIELD.search((c.group(2) if c else "") + (base.group(1) if base else ""))
+                        if f or ty in ("dict", "Dict"):
+                            hit = (loop, f.group(0) if f else "role")
+            else:
+                for bn in body_names(r):
+                    m = re.search(r"\bdata\s*:\s*" + bn + r"\b(?![.?\[])|\.\.\.\s*" + bn + r"\b(?![.?\[])|\bnew\s+[A-Z]\w*\(\s*" + bn + r"\s*\)|Object\.assign\(\s*\w+\s*,\s*" + bn + r"\s*\)|"
+                                  r"\.(?:create|insert|insertOne|update|updateOne|upsert|set|merge|values|findByIdAndUpdate|findOneAndUpdate|updateById|patch)\((?:[^(){}]*,|[^(){}]*\{[^{}]*\}\s*,)?\s*" + bn + r"\s*[,)]", r.own)
+                    if m:
+                        f = PRIV_FIELD.search(models)
+                        after = re.search(r"\b(?:role|isAdmin|is_admin)\s*:", r.own[m.end():m.end() + 200])
+                        hit = (m, f.group(0) if f else "") if not after else None
+                        break
+            if hit and not (role and admin):
+                dropped = re.search(r"delete\s+\w+(?:\.\w+)?\.(?:role|admin|is_?admin)\b", r.own, re.I)
+                into = re.search(r"\b([A-Z]\w+)\.\w+\($", r.own[:hit[0].start() + 1]) or re.search(r"([A-Z]\w+)\.(?:create|insert\w*|update\w*|find\w+)\(", r.own)
+                own_model = next((t for f, t in contents.items() if into and re.search(r"(^|/)models?/", f) and os.path.basename(f).split(".")[0].lower() in (into.group(1).lower(), into.group(1).lower() + "model")), None)
+                if dropped or (own_model is not None and not PRIV_FIELD.search(own_model)):
+                    pass
+                elif users and hit[1] and not (ROLE_GUARD.search(r.guards)):
+                    put("PF032", r, "high", f"The request body is written to the user's row as it is, `{hit[1]}` included", hit[0].start())
+                elif not users and not r.file.endswith(".py") and signs_up and not unknown and not role:
+                    put("PF032", r, "low", "The request body is written to the row as it is", hit[0].start())
+
+        # PF033 to PF035: what the client sent reaches a command, a file path or an outgoing request
+        names = request_names(r)
+        plain = sorted(n for n in names if not n.endswith("."))
+        direct = r"(?:(?:req|request|c\.req)\.(?:body|query|params)\b[\w.?\[\]\"']*|request\.(?:args|form|json|query_params)\b[^\s,)]*" + "".join("|" + re.escape(n) + r"\w+" for n in names if n.endswith(".")) + \
+                 (r"|\b(?:" + "|".join(map(re.escape, plain)) + r")\b(?!\s*[:=(])" if plain else "") + ")"
+        m = re.search(r"\b(?:exec|execSync|execAsync|execPromise|system|popen|check_output|getoutput)\s*\(\s*(?:`[^`]*\$\{[^}`]*" + direct + r"|f[\"'][^\"'\n]*\{[^}\n]*" + direct + r"|[\"'][^\"'\n]*[\"']\s*(?:\+|%)\s*" + direct + ")|"
+                      r"subprocess\.\w+\(\s*(?:f[\"'][^\"'\n]*\{[^}\n]*" + direct + r"|[\"'][^\"'\n]*[\"']\s*\+\s*" + direct + r")[^\n]*shell\s*=\s*True", r.own)
+        if m:
+            put("PF033", r, "critical", "What the client sends becomes part of a shell command", m.start())
+        m = re.search(r"(?:\b(?:res|reply|response)\w*\.(?:sendFile|download)|readFile(?:Sync)?|createReadStream|\bopen|FileResponse|send_file|unlink(?:Sync)?)\s*\(\s*(?:await\s+)?[^;\n]{0,120}?" + direct, r.own)
+        assigned = re.search(r"(\w+)\s*=\s*(?:path\.(?:join|resolve)|os\.path\.join)\([^\n;]*" + direct + r"|(\w+)\s*=\s*\w+\s*/\s*" + direct, r.own)
+        if not m and assigned:
+            v = assigned.group(1) or assigned.group(2)
+            m = re.search(r"(?:\b(?:res|reply|response)\w*\.(?:sendFile|download)|readFile(?:Sync)?|createReadStream|\bopen|FileResponse|send_file|unlink(?:Sync)?)\s*\(\s*" + re.escape(v) + r"\b|\b" + re.escape(v) + r"\.(?:read_text|read_bytes|open)\(", r.own)
+        if m and not re.search(r"basename|startsWith|startswith|normalize|is_relative_to|relative_to|secure_filename|\.\.[\"'/]|realpath|commonpath|root\s*:|allowed|parseInt|UUID|upload\.|req\.file\b", r.own) and not re.search(r"\bopen\s*\(\s*[A-Z_]+\s*[,)]", m.group(0)):
+            put("PF034", r, "high", "The client picks which file the server opens", m.start())
+        m = re.search(r"\b(?:fetch|axios(?:\.\w+)?|got(?:\.\w+)?|needle(?:\.\w+)?|requests\.(?:get|post|head|request)|httpx\.(?:get|post|head)|urlopen|\w*client\.(?:get|post))\s*\(\s*(?:[\"'](?:GET|POST)[\"']\s*,\s*|\{\s*(?:method:[^,]*,\s*)?url\s*:\s*)?(" + direct + r")\s*[,)}]", r.own)
+        if not m and DB_OP.search(r.own):
+            sent = re.search(r"\b\w+\([^()]*\b(" + direct + r")\s*[,)]", r.own)
+            for x in re.finditer(r"\b(?:fetch|axios(?:\.\w+)?|got(?:\.\w+)?|requests\.get|https?\.get)\s*\(\s*(\w*(?:[uU]rl|[uU]ri|[lL]ink|[hH]ref|[eE]ndpoint))\s*[,)]", r.deep[len(r.own):]):
+                if sent and re.search(r"function[^({]*\([^)]*\b" + x.group(1) + r"\b|\([^()]*\b" + x.group(1) + r"\b[^()]*\)\s*(?::[^={]+)?(?:=>|\{)", r.deep[len(r.own):]) and re.search(r"\([^()]*(?:[uU]rl|[uU]ri|[lL]ink)\b[^()]*\)", r.own):
+                    m = re.search(r"\([^()]*?((?:\w+\.)*\w*(?:[uU]rl|[uU]ri|[lL]ink))\b[^()]*\)", r.own)
+                    if not re.search(direct, m.group(1)):
+                        m = None
+                    break
+        if m and re.search(r"url|uri|link|href|endpoint|target|webhook|image|avatar|src|site|feed|callback|address", m.group(1), re.I) \
+                and not re.search(r"hostname|allow_?list|allowed|whitelist|isPrivate|is_private|private_?ip|ssrf|safeFetch|validateUrl|validate_url|assertPublic|\.host\b|netloc", body, re.I):
+            put("PF035", r, "low" if REFUSES.search(r.own) or ADMIN_CHECK.search(r.own) or ROLE_GUARD.search(r.guards) else "high", "The server fetches any address the client sends", m.start())
+        m = re.search(r"(?<![\w)>])(?:`\s*(?:select|update|delete|insert|with)\b[^`]*?\$\{\s*(?!Number\(|parseInt)[^}`]*?" + direct + r"|[\"']\s*(?:select|update|delete|insert)\b[^\"\n]*?[\"']\s*\+\s*(?!Number\(|parseInt)" + direct +
+                      r"|f(?:\"\"\"|\"|')\s*(?:select|update|delete|insert)\b[^\"]*?\{[^}\"]*?" + direct + r")", r.own, re.I)
+        if m:
+            put("PF011", r, "high", "SQL text is glued together with what the client sends", m.start())
+
+        # PF026: the shop believes the price in the request
+        if writes and SHOP_PATH.search(low) and not re.search(r"invoices?$", low) and not webhook and re.search(r"\.(?:create|insert\w*|save|add|update\w*)\s*\(|insert\s+into", body, re.I) and not admin and not ROLE_GUARD.search(r.guards):
+            took = [n for n in plain if re.fullmatch(PRICE_FIELD, n, re.I)] + re.findall(r"(?:req|request)\.body\.(" + PRICE_FIELD + r")\b", r.own, re.I)
+            if r.file.endswith(".py"):
+                for p, ty in re.findall(r"(\w+)\s*:\s*(\w+)", r.params):
+                    c = re.search(r"class\s+" + re.escape(ty) + r"\s*\([^)]*\)\s*:((?:\n[ \t]+[^\n]*|\n\s*(?=\n))+)", everything)
+                    if c:
+                        took += [x for x in re.findall(r"\b" + re.escape(p) + r"\.(\w+)", r.own) if re.fullmatch(PRICE_FIELD, x, re.I) and re.search(r"\b" + x + r"\b\s*:", c.group(1))]
+            took = [n for n in took if not re.search(r"(?:!==?|===?|<|>)\s*(?:(?:Number|parseFloat|parseInt|String|Decimal|BigInt|Math\.\w+)\(\s*)*(?:\w+\.)*" + n + r"\b|\b" + n + r"\s*(?:!==?|===?)\s*(?!undefined|null|0\b|['\"])", r.own)]
+            if took and not re.search(r"donat|tip\b|top-?_?up|deposit|transfer|budget|debt|\bmin\(|expense|bid\b|offer|quote|wallet|loan", low + r.own[:4000], re.I):
+                put("PF026", r, "high", f"The amount (`{took[0]}`) comes from the request")
+
+    text = {
+        "PF029": ("The handler checks that someone is signed in, then looks the row up by an id from the request. Nothing in it compares the row with the caller, so changing the id reaches other people's rows.",
+                  "Add the owner to the query (`where: { id, userId: user.id }`), or compare after loading and answer 404."),
+        "PF030": ("The path says admin, but nothing on the way to the handler or in it looks at a role. Hiding the page in the menu protects nothing.",
+                  "Check the role on the server before the handler runs, for every admin route at once if you can (`router.use(requireAdmin)`)."),
+        "PF031": ("Other routes of this app ask who is calling; this one does not, and nothing in front of it does either. Anyone who knows the URL can call it.",
+                  "Put the same sign-in check in front of it, and check that the row belongs to the caller."),
+        "PF032": ("Every field the client sends is saved, also the ones your form does not have. A user can add a field such as `role`, `userId` or `price` to the request.",
+                  "Pick the allowed fields by name, or parse the body with a schema that lists only them."),
+        "PF033": ("Shell characters in the value run as commands on your server.", "Call the program without a shell and pass the value as a separate argument (`execFile`, `subprocess.run([...])`)."),
+        "PF034": ("A name such as `../../.env` walks out of the folder, so the server hands over (or deletes) files it was never meant to.",
+                  "Take only the file name (`path.basename`), resolve the full path and check that it still starts with your folder."),
+        "PF035": ("Your server can reach addresses the visitor cannot: cloud metadata, internal services, localhost. This lets them read those through you.",
+                  "Allow only the hosts you need, refuse private and local addresses after resolving the name, and do not follow redirects blindly."),
+        "PF026": ("The buyer's browser tells your server what to charge, so a changed request buys the item for one cent.",
+                  "Take only the product id and quantity from the request and compute the amount on the server."),
+    }
+    text["PF011"] = ("A value with a quote in it changes the query itself: other people's rows can be read, changed or deleted.",
+                     "Use parameters: `db.query('... where id = $1', [id])`.")
+    for (rule, file, title, sev), hits in buckets.items():
+        hits.sort(key=lambda h: h[0].line)
+        r = hits[0][0]
+        label = [f"{h[0].method} {h[0].path}" if h[0].method != "ACTION" else h[0].path for h in hits]
+        if rule in ("PF011", "PF026", "PF032", "PF033", "PF034", "PF035"):
+            file, line = r.where or file, hits[0][1]
+        else:
+            line = r.line
+        more = f" ({len(hits)} routes)" if len(hits) > 1 else ""
+        yield rule, title + ": " + label[0] + more, sev, file, line, text[rule][0], text[rule][1], "; ".join(label[:8]) + (f" and {len(label) - 8} more" if len(label) > 8 else "")
 
 
 # --------------------------------------------------------------------------- rules
@@ -572,6 +1262,11 @@ def scan(root: str) -> tuple[list[Finding], dict]:
                     "Anyone can script this endpoint and spend your LLM budget (the #1 surprise bill for AI apps).",
                     "Require a signed-in user and add a per-user rate limit (e.g. Upstash Ratelimit) plus a hard spend cap.")
 
+    # PF029 to PF035 (and PF026): what the routes show, on any backend
+    for rule, title, sev, rel, ln, why, fix, ev in route_leads(contents):
+        if not any(f.rule == rule and f.file == rel for f in findings):
+            add(rule, title, sev, "needs_validation", rel, ln, why, fix, evidence=ev)
+
     # PF004/PF005 across all SQL
     other_db = re.compile(r"(^|/)(neon|planetscale|turso|d1|prisma|drizzle|sqlite|mysql|flyway|liquibase|alembic)(/|[-_.])", re.I)
     def _docs_sql(r: str) -> bool:  # hand-run migrations often live under docs/: keep them, as leads
@@ -662,6 +1357,7 @@ def scan(root: str) -> tuple[list[Finding], dict]:
                 add("PF005", f"RLS policy{where} trusts user_metadata, which every user can edit", "high", "confirmed", rel, line_of(t, m.start()),
                     "Any signed-in user can write their own `user_metadata` from the browser (`supabase.auth.updateUser({ data: { role: 'admin' } })`), so a policy that reads a role from it lets anyone pass.",
                     "Read the role from `app_metadata` (only the server can write it) or from a table the user cannot change.")
+            pol = ALWAYS_TRUE.sub(lambda mm: mm.group(1) + " (true)", pol)
             # "is signed in" written as a condition is the same as `to authenticated using (true)`
             signed_in_only = r"(using|with\s+check)\s*\(\s*\(?\s*(?:auth\.role\(\)\s*=\s*'authenticated'|\(?\s*(?:select\s+)?auth\.uid\(\)\s*\)?\s+is\s+not\s+null)\s*\)?\s*\)"
             any_user_cond = re.search(signed_in_only, pol, re.I) is not None
@@ -872,11 +1568,43 @@ def scan(root: str) -> tuple[list[Finding], dict]:
             # count is often the right way to publish part of a private table, so it is only a note.
             whole = rtype in created or re.search(r"select\s+(?:\w+\.)?\*\s+from", body, re.I) is not None
             pf28[fname.lower()] = (whole, fname, tm.group(1), rel, line_of(t, m.start()))
+    # ... and one that takes no argument but hands out everybody's contact details
+    loose_path: list[tuple[str, str, int]] = []
+    for rel, raw in sorted(sql.items()):
+        if re.search(r"(?:^|/)(?:rollback|revert|undo|down)[^/]*\.sql$|\.down\.sql$", rel, re.I) or (has_supabase_dir and not (rel.startswith("supabase/") or "/supabase/" in rel)):
+            continue
+        t = re.sub(r"--[^\n]*", lambda mm: " " * len(mm.group(0)), raw)
+        for m in re.finditer(r"create\s+(?:or\s+replace\s+)?function\s+(?:\"?public\"?\.)?\"?([A-Za-z0-9_]+)\"?\s*\(([^)]*)\)(.{0,900}?)\bas\s+(\$[A-Za-z_]*\$)(.*?)\4(.{0,200})", t, re.I | re.S):
+            fname, args, head, body = m.group(1), m.group(2), m.group(3), m.group(5)
+            tail = m.group(6).split(";")[0]
+            if not re.search(r"security\s+definer", head + tail, re.I):
+                continue
+            loose_path = [x for x in loose_path if x[0] != fname]
+            if not re.search(r"set\s+\"?search_path", head + tail, re.I) and \
+                    not re.search(r"alter\s+function\s+(?:\"?public\"?\.)?\"?" + re.escape(fname) + r"\b[^;]*set\s+search_path", all_sql, re.I):
+                loose_path.append((fname, rel, line_of(t, m.start())))
+            if args.strip() or re.search(r"returns\s+(?:event_)?trigger", head, re.I) or \
+                    re.search(r"auth\.(?:uid|jwt|role|email)\s*\(|current_user|session_user|current_setting|raise\s+exception|"
+                              r"\b\w*(?:require|assert|check|guard|ensure|authori[sz]e|permission|is_admin|is_staff|is_member|has_role|can_)\w*\s*\(", body, re.I):
+                continue
+            cols_out = re.search(r"returns\s+table\s*\(([^;]*)\)", head, re.I | re.S)
+            of = re.search(r"returns\s+setof\s+(?:\"?public\"?\.)?\"?([A-Za-z0-9_]+)", head, re.I)
+            hot = re.findall(r"\b(\w*(?:e_?mail|phone|address|salary|iban)\w*)\s+\w", cols_out.group(1), re.I) if cols_out else \
+                [c for c in table_cols.get(of.group(1).lower(), ()) if re.search(r"e_?mail|phone|address|salary|iban", c)] if of and PERSON_TABLE.search(of.group(1)) else []
+            if not hot or re.search(r"revoke\s+(?:all|execute)[^;]{0,60}on\s+function\s+(?:\"?public\"?\.)?\"?" + re.escape(fname) + r"\b[^;]*from\s+[^;]*\b(?:public|anon|authenticated)\b", all_sql, re.I):
+                continue
+            tm = re.search(r"\bfrom\s+(?:\"?public\"?\.)?\"?([A-Za-z0-9_]+)\"?", body, re.I)
+            pf28[fname.lower()] = (True, fname, tm.group(1) if tm else "users", rel, line_of(t, m.start()))
+    if loose_path and project["supabase"]:
+        names = ", ".join(x[0] for x in loose_path[:6]) + (f" and {len(loose_path) - 6} more" if len(loose_path) > 6 else "")
+        add("PF036", "`security definer` function without a fixed `search_path`", "low", "needs_validation", loose_path[0][1], loose_path[0][2],
+            "The function runs with its owner's rights and looks tables up by whatever `search_path` the caller has. Someone who can create objects in a schema on that path can make it use theirs.",
+            "Add `set search_path = ''` and write table names in full (`public.orders`).", evidence=f"without search_path: {names}")
     for whole, fname, tbl, rel, ln in pf28.values():
         add("PF028", f"Function `{fname}` " + (f"returns whole rows of `{tbl}` past Row Level Security and never checks the caller" if whole
                                               else f"reads `{tbl}` past Row Level Security for any caller"),
             "high" if whole else "low", "needs_validation", rel, ln,
-            "`security definer` runs with the owner's rights, so the table's policies do not apply inside it. The function takes an argument and nothing in its body looks at `auth.uid()`, "
+            "`security definer` runs with the owner's rights, so the table's policies do not apply inside it. Nothing in its body looks at `auth.uid()`, "
             "so anyone who can call it through the API gets rows that are not theirs." if whole else
             "Fine when the function is how you publish a safe part of a private table (booked dates, a rating average). Check that the columns it returns are meant for every caller.",
             f"Add the owner to the query (`and user_id = auth.uid()`), or make it `security invoker`, or `revoke execute on function public.{fname} from public, anon, authenticated`.")
@@ -898,6 +1626,44 @@ def scan(root: str) -> tuple[list[Finding], dict]:
             add("PF022", f"Any signed-in user can read every file in storage bucket `{um.group(1)}`", "high", "needs_validation", rel, line_of(t, m.start()),
                 "The policy checks the bucket and that someone is signed in, not whose file it is. Anyone can sign up, then list and download other people's files.",
                 "Scope it to the owner's folder: `using (bucket_id = '" + um.group(1) + "' and (storage.foldername(name))[1] = auth.uid()::text)`.")
+
+    # PF022: a storage policy that lets people change or delete files that are not theirs
+        for m in re.finditer(r"create\s+policy\s+(\"[^\"]+\"|\w+)\s+on\s+storage\.objects\b([^;]*);", t, re.I | re.S):
+            pol = ALWAYS_TRUE.sub(lambda mm: mm.group(1) + " (true)", m.group(2))
+            cmd = re.search(r"\bfor\s+(all|update|delete|select|insert)\b", pol, re.I)
+            cmd = cmd.group(1).lower() if cmd else "all"
+            role = re.search(r"\bto\s+([\w\", ]+?)\s+(?:using|with)\b", pol, re.I)
+            roles = {x.strip(' "').lower() for x in role.group(1).split(",")} if role else {"public"}
+            if cmd not in ("all", "update", "delete") or not roles & {"public", "anon", "authenticated"} or \
+                    any(d[0] == m.group(1).strip('"').lower() and d[1] == "objects" for d in dropped):
+                continue
+            um = re.search(r"using\s*\(\s*\(*\s*(?:bucket_id\s*=\s*'([^']+)'\s*(?:::text)?|(true))\s*\)*\s*"
+                           r"(and\s+\(*\s*(?:\(?\s*(?:select\s+)?auth\.role\(\)\s*\)?\s*=\s*'authenticated'|\(?\s*(?:select\s+)?auth\.uid\(\)\s*\)?\s+is\s+not\s+null)\s*\)*\s*)?(?:\)|$)\s*(?:with\b|$)", pol, re.I)
+            if not um:
+                continue
+            anyone = bool(roles & {"public", "anon"}) and not um.group(3)
+            what = f"in storage bucket `{um.group(1)}`" if um.group(1) else "in every storage bucket"
+            add("PF022", ("Anyone, signed in or not," if anyone else "Any signed-in user") + f" can {'read, replace and delete' if cmd == 'all' else ('replace' if cmd == 'update' else 'delete')} files {what}",
+                "high" if anyone else "medium", "needs_validation", rel, line_of(t, m.start()),
+                "The policy checks only which bucket the file is in, not whose file it is.",
+                "Scope changes to the owner's folder: `to authenticated using (bucket_id = '...' and (storage.foldername(name))[1] = auth.uid()::text)`.")
+
+    # PF037: sign-in settings kept at the weak local defaults
+    for cfg in [r for r in contents if r.endswith("supabase/config.toml") and not is_example_file(r)]:
+        section, weak = "", {}
+        for i, line in enumerate(contents[cfg].splitlines(), 1):
+            sm = re.match(r"\s*\[([A-Za-z0-9_.\-]+)\]\s*$", line)
+            if sm:
+                section = sm.group(1)
+            elif section == "auth" and (lm := re.match(r"\s*minimum_password_length\s*=\s*(\d+)", line)) and int(lm.group(1)) < 8:
+                weak["length"] = (i, line.strip())
+            elif section == "auth.email" and re.match(r"\s*enable_confirmations\s*=\s*false", line):
+                weak["confirm"] = (i, line.strip())
+        if len(weak) == 2 and not signup_off:
+            add("PF037", "Short passwords and no email confirmation in `supabase/config.toml`", "low", "needs_validation", cfg, weak["length"][0],
+                "These are Supabase's defaults for local work. If you push this file (`supabase config push`) or your hosted project has the same settings, anyone can sign up with an address that is not theirs and a password that is quick to guess.",
+                "Set `minimum_password_length = 8` or more and `enable_confirmations = true`, and check the same two settings in the Supabase dashboard (Authentication > Sign In / Providers).",
+                evidence="; ".join(x[1] for x in weak.values()))
 
     # PF024: Supabase edge function that anyone can call
     for cfg in [r for r in contents if r.endswith("supabase/config.toml") and not is_example_file(r)]:

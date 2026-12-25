@@ -6,7 +6,7 @@
 | PF002 | Secret behind `NEXT_PUBLIC_` / `VITE_` / `EXPO_PUBLIC_` etc. | The variable holds a secret key (LLM, Stripe secret, service role, DB URL) | The value is public by design (publishable key, anon key, site key, IDs) |
 | PF003 | `.env` committed | `git ls-files` lists it and it has real values | Only example values |
 | PF004 | Supabase table without RLS | Table is in `public`, no `enable row level security` in any migration, and the table is granted to `anon`/`authenticated` (in SQL, by an older project's defaults, or the dashboard's API toggle) | The table is only reached through a server with the service role and the Data API is off, or RLS is enabled in a later migration or dashboard dump |
-| PF005 | RLS policy `using (true)` | Table holds per-user or private data, especially for insert/update/delete. For `to authenticated` policies: sign-up is open | Truly public read-only data (products, prices, published posts) |
+| PF005 | RLS policy `using (true)`, or a condition that is always true (`id is null or id is not null`, `1 = 1`) | Table holds per-user or private data, especially for insert/update/delete. For `to authenticated` policies: sign-up is open | Truly public read-only data (products, prices, published posts) |
 | PF005 | Policy only checks "is signed in" (`auth.role() = 'authenticated'`, `auth.uid() is not null`) | Same as `to authenticated using (true)`: sign-up is open and the rows belong to someone | Sign-up is closed and every account is staff |
 | PF005 | Policy reads a role from `user_metadata` | Always: users can write their own `user_metadata` | Never; use `app_metadata` or a table users cannot change |
 | PF005 | Users can change their own `role`/`plan`/`credits` | The column decides what the user may do or what they paid for, and the update policy only checks the row | A column-level grant, a trigger or a `with check` keeps the column fixed |
@@ -28,12 +28,22 @@
 | PF020 | Secret in a mobile app config | The value is a real server-side secret | It is a public identifier (project ID, publishable key) with a misleading name |
 | PF021 | Token accepted without signature check | The decoded claims decide identity or permissions | The token was already verified upstream and is only decoded for display |
 | PF022 | Public storage bucket with a private-sounding name | Users upload personal files there and the app serves them by plain public URL | The files are meant for everyone (marketing media, published attachments) |
+| PF022 | Storage policy that only names the bucket | `for all`, `update` or `delete` with nothing but `bucket_id = '...'`: people can replace or delete files that are not theirs | The owner's folder or a role is checked in another part of the condition |
 | PF023 | View without `security_invoker` | The view exposes columns or rows that the base tables' policies hide, and `anon`/`authenticated` can select from it | The view is the intended public projection (e.g. names without emails), or only the server reads it |
 | PF024 | Edge function with `verify_jwt = false` and no check | The function does anything costly or privileged (service role, LLM, email, payments) | A check exists in a shared module the function calls (cite it) |
 | PF026 | Amount to charge comes from the request | The value reaches `unit_amount`/`amount` unchanged and the product has a fixed price | Donations, tips, top-ups, or the server recomputes and compares the total |
 | PF027 | Admin API route uses the service role key with no caller check | Nothing in the file or a middleware reads a session, token or secret | The route is behind a gateway or middleware the scan did not see (cite it) |
 | PF028 | `security definer` function returns whole rows picked by an argument | Callable from the browser (`grant execute` or `.rpc()`), no `auth.uid()` in the body | Only the server calls it and execute is revoked from `anon`/`authenticated`; or the argument is itself a secret (share token) |
 | PF025 | Row looked up by a request id with the service role key, no owner check in the file | Any signed-in user may call it and the row belongs to one user (invoice, order, document, message) | Everyone who can sign in is staff/admin, or the owner is checked in a helper the file calls (cite it) |
+| PF029 | Row by its id with only a sign-in check | Sign-up is open, the row belongs to one user, and neither the query, the service it calls nor a later line compares it with the caller | Everyone with an account is staff, the row is public or shared by design, or the owner is compared in a helper (cite it) |
+| PF030 | Admin route, or the list of all users, with no role check | Nothing between the request and the handler reads a role | A gateway or middleware the scan did not see checks it (cite it); a directory every member may read |
+| PF031 | Route changes rows, or returns private ones, with no sign-in while other routes of the app ask for one | The URL answers without a session | A public form, a link that carries its own secret, or a guard set on an outer router (cite it) |
+| PF032 | The whole request body becomes the row | The model has a field the user must not set (`role`, `credits`, the owner) | A schema or a hook drops unknown fields (cite it) |
+| PF033 | Request value inside a shell command | The value reaches the shell text unchanged | It is matched against a fixed list first |
+| PF034 | Request value picks the file | `../` survives until the file is opened | Only the base name is used, or the full path is checked to stay in the folder |
+| PF035 | Server fetches an address from the request | Any host is accepted, private ones included | An allow-list, or a check after the name is resolved |
+| PF036 | `security definer` without `search_path` | A low note: worth fixing, rarely an attack by itself | The function is in a schema clients cannot call |
+| PF037 | Short passwords and no email confirmation in `config.toml` | The hosted project has the same settings (dashboard, or `supabase config push`) | The file is only used by `supabase start` on a laptop |
 
 ## Manual checks
 
