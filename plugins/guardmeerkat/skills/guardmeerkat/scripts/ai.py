@@ -63,28 +63,42 @@ nothing on. It is a reminder, not a limit: report what is on no list too.
   route, a socket or a queue; fields a user may set but should not.
 - Input: SQL and NoSQL, shell, templates, HTML, spreadsheet cells, YAML and object loading, merging
   of objects, file names and paths, uploads, addresses the server fetches, redirects.
-- Money and state: amounts, quantities below zero or without a ceiling, steps skipped or repeated, replayed events,
-  two requests at once, limits that never apply.
+- Money and state: amounts, quantities below zero or without a ceiling, totals that overflow, steps skipped or
+  repeated, a client that repeats its request, replayed events, two requests at once, limits that never apply.
 - Secrets and settings: keys in the browser, in code, logs, replies or images; fallback secrets; debug
-  pages and error details; CORS, headers, cookie flags, certificate checks; open ports, buckets, roles.
+  pages and error details; CORS, headers, cookie flags, certificate checks; open ports, buckets, roles; files
+  anyone may write; sockets without an origin check; a public GraphQL explorer or no query limit; internal
+  connections without encryption or a password.
 - Traces: failed sign-ins and admin actions nobody records, user text that can forge a log line.
-- Packages: versions you know have published flaws (say it is from memory).
+- Packages: versions you know have published flaws (say it is from memory); models, plugins or code
+  downloaded at run time and used without checking what arrived.
 Two holes with different fixes are two findings, even in the same file."""
 
 QUESTIONS = """Read every door the review map lists (routes, server actions, edge functions, database
 functions, AI tools) top to bottom, and ask:
 1. Who is calling? Is there a server-side sign-in check before anything happens?
-2. Whose row is it? Is every id from the request tied to the signed-in user, or covered by RLS
-   because the query runs with the caller's token? (With the service role key, RLS does not help.)
+2. Whose row is it? Put another person's id in the request and follow it to the query: does the row
+   come back, change or disappear? It must be tied to the signed-in user, or covered by RLS because
+   the query runs with the caller's token. (With the service role key, RLS does not help.)
 3. Who decided the number? Price, total, amount, credits, plan, role: recomputed on the server, or
-   taken from the request?
+   taken from the request? Then send the same request twice (a retry, a double click): is it paid,
+   refunded or counted twice? And the largest number the type can hold: does a total wrap round?
 4. What does the model get to choose? An LLM tool that takes an order id, user id or email lets
    the model (and any text it read) choose it; the user must come from the session.
-5. Where does stored text go? Rendered unescaped (stored XSS), or secrets written to logs?
+5. Where does stored text go? Follow each field a user can save to every page, mail, export and log
+   that shows it, staff pages included. Open the function that is supposed to escape it: does it handle
+   quotes when the text ends up in an attribute, and "javascript:" when it ends up in a link? Secrets written to logs are a leak too.
 And of every database rule:
 6. Does the condition mention the row (not just "is a member of some team")?
 7. Can a user write the table the rule trusts (add themselves to a team, set their own role)?
 8. Is the table also reachable another way (a view, a Realtime publication, a security definer function)?"""
+
+RECHECK = """Now attack your own "Checked and fine" and "Still open" lists, one entry at a time, before you write them.
+- Fine: open the body of the control you name and try to get past it. An escape function that leaves
+  quotes alone, a path check that holds a larger folder than the one meant, a rule that lets everyone
+  read a list of members: that is a finding. "It is accepted" or "only names" is not a control.
+- Open: if every step of the attack is in the code you have, it is a finding, not an open question.
+  Open is for what only the running system or a setting outside the project can answer."""
 
 REPORT = """Answer in exactly this shape, short and in plain language:
 
@@ -129,6 +143,7 @@ Steps:
    ground rules say.
 3. {QUESTIONS}
 4. {SWEEP}
+5. {RECHECK}
 
 {REPORT}"""
     elif task == "pr":
@@ -142,6 +157,7 @@ Steps:
 2. Run `{cmd['scan']} "{path}" --diff {base}` and verify every lead it reports.
 3. Run `{cmd['map']} "{path}"` and, for the doors and rules this change adds or touches:
 {QUESTIONS}
+4. {RECHECK}
 
 {REPORT.replace("Fix before launch", "Fix before merging").replace("NO-GO   (or GO, or GO with warnings)", "NO-GO   (or GO, or GO with warnings), for this change")}"""
     elif task == "prove":

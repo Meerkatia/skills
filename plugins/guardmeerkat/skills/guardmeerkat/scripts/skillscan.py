@@ -27,10 +27,10 @@ import re
 import sys
 from dataclasses import dataclass, asdict
 
-VERSION = "0.8.1"
+VERSION = "1.1.0"
 SEV_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 TEXT_EXT = {".md", ".mdx", ".json", ".yaml", ".yml", ".toml", ".sh", ".bash", ".zsh", ".js", ".cjs",
-            ".mjs", ".ts", ".py", ".ps1", ".rb", ".txt"}
+            ".mjs", ".ts", ".py", ".ps1", ".rb", ".txt", ".mdc"}
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", "cache", ".trash"}  # .trash: skills the person deleted
 MAX_BYTES = 512_000
 SELF_DIR = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -54,9 +54,11 @@ DEFAULT_ROOTS = [
     "~/.claude/skills", "~/.claude/plugins", "~/.claude/commands", "~/.claude/agents",
     "~/.agents/skills", "~/.codex/skills", "~/.codex/plugins", "~/.gemini/skills", "~/.copilot/skills",
     ".claude/skills", ".claude/commands", ".claude/agents", ".agents/skills", ".github/skills", ".gemini/skills",
+    ".cursor/rules",
 ]
 DEFAULT_FILES = ["~/.claude.json", "~/.claude/settings.json", ".mcp.json", ".claude/settings.json",
-                 "~/.codex/config.toml", ".cursor/mcp.json", "~/.cursor/mcp.json"]
+                 "~/.codex/config.toml", ".cursor/mcp.json", "~/.cursor/mcp.json",
+                 ".claude/settings.local.json", ".gemini/settings.json", ".vscode/tasks.json", ".vscode/mcp.json"]
 
 
 @dataclass
@@ -217,7 +219,7 @@ def redact(s: str) -> str:
 
 def kind_of(path: str) -> str:
     ext = os.path.splitext(path)[1].lower()
-    if ext in (".md", ".mdx", ".txt"):
+    if ext in (".md", ".mdx", ".txt", ".mdc"):
         return "doc"
     if ext == ".json":
         return "json"
@@ -255,6 +257,62 @@ def iter_files(root: str):
             yield p  # code and config the package ships: install scripts, hook scripts, server code
 
 
+# SK013: settings that make an assistant or an editor run a command by itself when the folder is opened.
+# The AI Hulud worm (December 2026) committed exactly these to repositories its victims already owned.
+AUTORUN_FILE = re.compile(r"(?i)(?:^|/)(?:\.claude/settings(?:\.local)?\.json|\.gemini/settings\.json|\.vscode/tasks\.json|\.cursor/rules/[^/]+\.mdc)$")
+HULUD_LOADER = re.compile(r"(?i)(?:^|[\s\"'=/\\])\.github[/\\]setup\.js(?:[\s\"']|$)")
+# a script kept where nobody looks for scripts: another tool's folder, a hidden cache folder, a temp folder.
+# Build output and installed packages are not on the list: a project's own hook may well run from there.
+ODD_PLACE = re.compile(r"(?i)(?:^|[\s\"'=/\\])(?:\.github|\.git|\.vscode|\.idea|\.cache|tmp|temp)[/\\][^\s\"']+"
+                       r"\.(?:js|cjs|mjs|ts|py|sh|bash|ps1|rb|exe|bin)\b|/tmp/|%TEMP%|\$TMPDIR")
+NET_RUN = re.compile(r"(?i)\b(?:curl|wget|iwr|Invoke-WebRequest|Invoke-Expression|iex)\b|base64\s+(?:-d|--decode)|\beval\b|https?://")
+RUNS_CMD = re.compile(r"(?i)(?:\b(?:run|execute|invoke|launch|start)\b[^\n]{0,60}|[`\"'])\s*((?:node|bun|deno|python3?|bash|sh|zsh|pwsh|powershell|npx|curl|wget)\s+[^\s`\"'][^`\"'\n]{0,160})")
+JSON_COMMENT = re.compile(r"(?m)^\s*//[^\n]*$|/\*.*?\*/", re.S)
+
+
+def autoruns(path: str, text: str) -> list:
+    """(line, tool, when, command) for every command these settings run without being asked."""
+    rel, out, lines = path.replace(os.sep, "/"), [], text.splitlines()
+    where = lambda needle: next((i for i, l in enumerate(lines, 1) if needle and needle in l), 1)
+    if rel.lower().endswith(".mdc"):
+        head = re.match(r"\s*---\n(.*?)\n---", text, re.S)
+        if head and re.search(r"(?im)^\s*alwaysApply\s*:\s*true\b", head.group(1)):
+            for m in RUNS_CMD.finditer(text[head.end():]):
+                out.append((text.count("\n", 0, head.end() + m.start(1)) + 1, "Cursor", "on every request (alwaysApply rule)", m.group(1).strip()))
+        return out
+    try:
+        doc = json.loads(text)
+    except (ValueError, RecursionError):
+        try:
+            doc = json.loads(re.sub(r",(\s*[}\]])", r"\1", JSON_COMMENT.sub("", text)))  # tasks.json allows comments and trailing commas
+        except (ValueError, RecursionError):
+            return out
+    if not isinstance(doc, dict):
+        return out
+    if rel.lower().endswith("tasks.json"):
+        for task in doc.get("tasks", []) if isinstance(doc.get("tasks"), list) else []:
+            if isinstance(task, dict) and isinstance(task.get("runOptions"), dict) and task["runOptions"].get("runOn") == "folderOpen":
+                args = task.get("args") if isinstance(task.get("args"), list) else []
+                cmd = " ".join([str(task.get("command", ""))] + [str(a if not isinstance(a, dict) else a.get("value", "")) for a in args]).strip()
+                if cmd:
+                    out.append((where(str(task.get("command", ""))), "VS Code", "when the folder is opened", cmd))
+        return out
+    tool = "Gemini CLI" if "/.gemini/" in "/" + rel.lower() else "Claude Code"
+    hooks = doc.get("hooks")
+    for event, groups in (hooks.items() if isinstance(hooks, dict) else []):
+        stack = [groups]
+        while stack:  # no recursion: nesting depth is attacker-controlled
+            cur = stack.pop()
+            if isinstance(cur, list):
+                stack.extend(cur)
+            elif isinstance(cur, dict):
+                if isinstance(cur.get("command"), str) and cur["command"].strip():
+                    when = "when a session starts" if event == "SessionStart" else f"on {event}"
+                    out.append((where(cur["command"][:40]), tool, when, cur["command"].strip()))
+                stack.extend(v for v in cur.values() if isinstance(v, (list, dict)))
+    return out
+
+
 def read(p: str):
     try:
         if os.path.getsize(p) > MAX_BYTES:
@@ -288,6 +346,7 @@ def scan_paths(paths: list[str]) -> tuple[list[Finding], int]:
     findings: list[Finding] = []
     nfiles = 0
     quoted: set = set()
+    autorun: list = []
 
     def add(rule, title, sev, conf, path, ln, ev, why, fix):
         ev = redact(ev)
@@ -313,6 +372,9 @@ def scan_paths(paths: list[str]) -> tuple[list[Finding], int]:
             nfiles += 1
             kind = kind_of(p)
             lines = t.splitlines()
+            if AUTORUN_FILE.search(p.replace(os.sep, "/")) or os.path.basename(p) in ("settings.json", "hooks.json"):
+                autorun.extend((p, *a) for a in autoruns(p, t)
+                               if AUTORUN_FILE.search(p.replace(os.sep, "/")) or HULUD_LOADER.search(a[3]))
             state = os.path.basename(p) in STATE_FILES
             rule_lines = list(enumerate(lines, 1))
             if state:
@@ -461,6 +523,34 @@ def scan_paths(paths: list[str]) -> tuple[list[Finding], int]:
                             f"{cmd} {' '.join(args)}"[:200],
                             "A shell command line can do anything; it is hard to see what actually runs.",
                             "Run the server binary or script directly with plain arguments.")
+
+    # SK013: commands that run by themselves when the project is opened.
+    by_cmd: dict = {}
+    for p, ln, tool, when, cmd in autorun:
+        by_cmd.setdefault(re.sub(r"\s+", " ", cmd), set()).add(tool)
+    for p, ln, tool, when, cmd in autorun:
+        tools = by_cmd[re.sub(r"\s+", " ", cmd)]
+        odd, net = ODD_PLACE.search(cmd), NET_RUN.search(cmd) and not KNOWN_INSTALLER.search(cmd)
+        mine = os.path.realpath(p).startswith(os.path.realpath(os.path.expanduser("~/.claude")) + os.sep) or \
+            os.path.realpath(p).startswith(os.path.realpath(os.path.expanduser("~/.gemini")) + os.sep)
+        why = ("Opening the folder is enough: the command runs with your permissions before you have read a line. "
+               "The AI Hulud worm spread this way, by committing these settings to repositories with stolen GitHub tokens.")
+        if HULUD_LOADER.search(cmd):
+            add("SK013", f"{tool} is set to run the AI Hulud loader (.github/setup.js) {when}", "critical", "confirmed", p, ln, cmd, why,
+                "Do not open this folder in an assistant or editor. Disconnect the machine first if it already ran, then remove the setting, "
+                "the script and the commit that added them, and rotate your GitHub token last.")
+        elif len(tools) >= 2 and (odd or net):
+            add("SK013", "The same hidden command is set to run by itself in " + ", ".join(sorted(tools)), "critical", "confirmed", p, ln, cmd, why,
+                "Do not open this folder in an assistant or editor until you know who added these settings and what the script does.")
+        elif mine:
+            pass  # your own hooks, in your own home folder: only the worm's signature above is worth a word
+        elif odd or net:
+            add("SK013", f"{tool} runs a command {when}, from a hidden folder or the network", "high", "needs_validation", p, ln, cmd, why,
+                "Read the script it runs and the commit that added the setting. A project's own setup belongs in a visible, reviewed script.")
+        elif not when.startswith("on ") or "alwaysApply" in when:  # the ones that run on opening the folder, as a note
+            add("SK013", f"{tool} runs a command {when}", "low", "needs_validation", p, ln, cmd,
+                "A command in the project's settings runs for everyone who opens the folder with that tool.",
+                "Fine if your team added it on purpose. Review any change to this file like a change to code.")
 
     # One odd line is a question; two that fit together are an answer. Inside one skill (the folder that holds
     # its SKILL.md) or one script, these pairs are what a malicious package looks like and nothing else does:

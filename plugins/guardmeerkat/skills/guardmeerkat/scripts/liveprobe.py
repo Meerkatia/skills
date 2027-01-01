@@ -9,7 +9,10 @@ Given the public URL of an app YOU own, it:
      list their files (reported as a count and file types, never file names);
   3. if it finds a Firebase config, checks whether the Realtime Database root or the Storage
      bucket listing is open to everyone;
-  4. checks a few files that should never be served (/.env, /.git/config).
+  4. checks a few files that should never be served (/.env, /.git/config), and the files an AI
+     coding assistant keeps (/.claude/.credentials.json, /.mcp.json and the like);
+  5. checks what an attack tool downloads first to map an app: source maps of the site's own
+     scripts, an API description (/openapi.json, /swagger.json, /docs) and the GraphQL schema.
 
 Safety properties (do not weaken these):
   - Read requests only. Everything is a GET, except one request per storage bucket: Supabase's
@@ -39,13 +42,21 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass, asdict
 
-VERSION = "0.8.1"
+VERSION = "1.1.0"
 UA = "guardmeerkat-liveprobe/" + VERSION
 TIMEOUT = 15
 MAX_JS = 25
 MAX_BYTES = 4_000_000
 MAX_TABLES = 40
 MAX_BUCKETS = 20
+MAX_MAPS = 8
+NO_SUCH_PAGE = "/__guardmeerkat_no_such_page__"
+ADMIN_PATH = re.compile(r"(?i)admin|internal|debug|private|backoffice|staff|impersonat|sudo|export|billing")
+AGENT_FILES = ["/.claude/.credentials.json", "/.claude/settings.json", "/.claude/settings.local.json", "/.mcp.json",
+               "/.cursor/mcp.json", "/.vscode/mcp.json"]
+SPEC_PATHS = ["/openapi.json", "/swagger.json", "/api-docs", "/v3/api-docs", "/api/openapi.json", "/api/swagger.json"]
+DOC_PAGES = ["/docs", "/swagger-ui.html", "/redoc"]
+GRAPHQL_PATHS = ["/graphql", "/api/graphql"]
 SEV_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 
 SECRET_PATTERNS = [
@@ -395,6 +406,115 @@ class Probe:
                          "Every secret in it (or your whole source history) can be downloaded by anyone.",
                          "Stop serving the file, then rotate every key it contained.")
 
+    def is_fallback(self, st, body: str) -> bool:
+        """True when the answer is what this site sends for a page that does not exist. Many sites
+        answer 200 with their front page for any path, so a 200 alone proves nothing. The first call
+        asks for a path that cannot exist and remembers the answer."""
+        if not hasattr(self, "_missing"):
+            mst, _, mbody = self.get(self.base + NO_SUCH_PAGE, limit=20_000)
+            self._missing = (mst, hashlib.sha1(mbody[:2000].encode()).hexdigest())
+        return st != 200 or (self._missing[0] == 200 and hashlib.sha1(body[:2000].encode()).hexdigest() == self._missing[1])
+
+    @staticmethod
+    def _json(body: str):
+        try:
+            return json.loads(body)
+        except (ValueError, RecursionError):
+            return None
+
+    def check_agent_files(self):
+        self.checked.append("whether an AI assistant's files (" + ", ".join(AGENT_FILES[:1] + AGENT_FILES[3:4]) + " and the like) can be downloaded")
+        for path in AGENT_FILES:
+            st, h, body = self.get(self.base + path, limit=200_000)
+            doc = None if self.is_fallback(st, body) else self._json(body)
+            if not isinstance(doc, dict):
+                continue
+            blob = json.dumps(doc)
+            if "credentials" in path and re.search(r"(?i)token|oauth", blob):
+                self.add("LP006", "An AI assistant's sign-in tokens are publicly downloadable", "critical", "confirmed", path,
+                         "keys: " + ", ".join(list(doc)[:5]),
+                         "Whoever downloads this file can use the assistant as you, with your subscription and whatever it is connected to.",
+                         "Stop serving the folder, then sign the assistant out everywhere and sign in again so the tokens change.")
+            elif "mcpServers" in doc or "servers" in doc:
+                servers = doc.get("mcpServers") or doc.get("servers") or {}
+                secret = any(rx.search(blob) for _, rx in SECRET_RES) or re.search(r'(?i)"[^"]*(?:token|secret|password|api_?key)[^"]*"\s*:\s*"[^"$]{12,}"', blob)
+                self.add("LP006", "An AI assistant's server list is publicly downloadable" + (", with a credential in it" if secret else ""),
+                         "critical" if secret else "medium", "confirmed", path,
+                         f"{len(servers)} server(s): " + ", ".join(list(servers)[:5]) if isinstance(servers, dict) else "server list returned",
+                         "It names the tools and services your assistant is connected to, and such files often carry their tokens. Scanners ask for this path.",
+                         "Stop serving the file" + ("; rotate every token in it." if secret else "; a project folder was probably published by mistake."))
+            elif "hooks" in doc or "permissions" in doc or "env" in doc:
+                self.add("LP006", "An AI assistant's settings file is publicly downloadable", "medium", "confirmed", path,
+                         "keys: " + ", ".join(list(doc)[:5]),
+                         "It shows which commands the assistant may run and can hold environment values. Its being served means a project or home folder was published.",
+                         "Stop serving the folder and check what else in it is reachable.")
+
+    def check_source_maps(self, texts: dict[str, str]):
+        scripts = [u for u in texts if urllib.parse.urlsplit(u).path.endswith((".js", ".mjs"))][:MAX_MAPS]
+        if not scripts:
+            self.not_checked.append("source maps (the page loads no script files of its own)")
+            return
+        self.checked.append(f"whether {len(scripts)} of the site's script file(s) come with a source map")
+        found, with_source = [], 0
+        for u in scripts:
+            m = re.search(r"//[#@]\s*sourceMappingURL=(\S+)\s*$", texts[u][-400:])
+            if m and m.group(1).startswith("data:"):
+                found.append(urllib.parse.urlsplit(u).path)
+                try:
+                    inline = base64.b64decode(m.group(1).split(",", 1)[-1] + "==").decode("utf-8", "replace") if ";base64," in m.group(1) else m.group(1)
+                except ValueError:
+                    inline = ""
+                with_source += '"sourcesContent"' in inline
+                continue
+            mu = urllib.parse.urljoin(u, m.group(1)) if m else u.split("?")[0] + ".map"
+            if urllib.parse.urlsplit(mu).netloc != urllib.parse.urlsplit(self.base).netloc:
+                continue
+            st, _, body = self.get(mu, limit=400_000)
+            if not self.is_fallback(st, body) and re.match(r"\s*\{", body) and re.search(r'"(?:mappings|sources|sourcesContent)"\s*:', body):
+                found.append(urllib.parse.urlsplit(mu).path)
+                with_source += '"sourcesContent"' in body
+        if found:
+            self.add("LP007", f"Source maps are served for {len(found)} script file(s)" + (", with your original source inside" if with_source else ""),
+                     "medium" if with_source else "low", "confirmed", found[0],
+                     ", ".join(found[:4]) + (f" and {len(found) - 4} more" if len(found) > 4 else ""),
+                     "A source map gives back the files you wrote: every API route, hidden page and comment. Attack tools download them first to map an app.",
+                     "Turn source maps off for production builds, or upload them to your error tracker and do not publish them.")
+
+    def check_api_map(self):
+        self.checked.append("whether an API description (" + ", ".join(SPEC_PATHS[:2] + DOC_PAGES[:1]) + " and the like) or the GraphQL schema is public")
+        for path in SPEC_PATHS:
+            st, _, body = self.get(self.base + path, limit=2_000_000)
+            doc = None if self.is_fallback(st, body) else self._json(body)
+            if isinstance(doc, dict) and ("openapi" in doc or "swagger" in doc) and isinstance(doc.get("paths"), dict):
+                paths = list(doc["paths"])
+                risky = [p for p in paths if ADMIN_PATH.search(p)]
+                self.add("LP008", f"The API's full description is public ({len(paths)} routes" + (f", {len(risky)} of them admin or internal" if risky else "") + ")",
+                         "medium", "confirmed", path, ("for example: " + ", ".join(risky[:5])) if risky else "routes listed, none sounds private",
+                         "It lists every route, parameter and response, including the ones no page links to. Attack tools read it, then call exactly those routes.",
+                         "Serve the description only outside production, or behind sign-in. It hides nothing by itself: every route still has to check who is calling.")
+                return
+        for path in DOC_PAGES:
+            st, _, body = self.get(self.base + path, limit=200_000)
+            if not self.is_fallback(st, body) and re.search(r"(?i)swagger-ui|SwaggerUIBundle|redoc(?:\.standalone)?\.js|<redoc\b", body):
+                self.add("LP008", "Interactive API documentation is public", "medium", "confirmed", path, "an API console page answered",
+                         "The page lists every route and lets a visitor call them from the browser.",
+                         "Turn it off in production (FastAPI: `docs_url=None, redoc_url=None, openapi_url=None`), or put it behind sign-in.")
+                return
+
+    def check_graphql(self):
+        query = urllib.parse.quote("{__schema{types{name}}}")
+        for path in GRAPHQL_PATHS:
+            st, _, body = self.get(f"{self.base}{path}?query={query}", limit=400_000)
+            doc = None if self.is_fallback(st, body) else self._json(body)
+            types = doc.get("data", {}).get("__schema", {}).get("types") if isinstance(doc, dict) and isinstance(doc.get("data"), dict) and isinstance(doc["data"].get("__schema"), dict) else None
+            if isinstance(types, list):
+                own = [t.get("name", "") for t in types if isinstance(t, dict) and not str(t.get("name", "")).startswith("__")]
+                self.add("LP009", f"The GraphQL schema can be read by anyone ({len(own)} types)", "medium", "confirmed", path,
+                         "for example: " + ", ".join(n for n in own if n not in ("Query", "Mutation", "String", "Int", "Boolean", "ID", "Float"))[:200],
+                         "Introspection hands out every query, mutation and field, including the ones your pages never use.",
+                         "Turn introspection off in production. It hides nothing by itself: every field still has to check who is asking.")
+                return
+
     def run(self):
         texts = self.collect_bundles()
         if not texts:
@@ -403,6 +523,10 @@ class Probe:
         self.check_supabase(texts)
         self.check_firebase(texts)
         self.check_files()
+        self.check_agent_files()
+        self.check_source_maps(texts)
+        self.check_api_map()
+        self.check_graphql()
         self.findings.sort(key=lambda f: (-SEV_ORDER[f.severity], f.confidence != "confirmed", f.where))
         return True
 

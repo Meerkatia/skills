@@ -1,6 +1,6 @@
 ---
 name: fons
-description: Look at and query the person's registered data sources (CSV/Parquet files, Postgres, MySQL, SQLite, DuckDB, Redshift, Trino or Presto including Hive tables, Snowflake, Spark) read-only with the fons command line. Use when they ask what is in a table, how many rows match, or to compare numbers across sources. Examples include “등록한 데이터 보여 줘” and “demo_plans에서 요금제별 인원을 세 줘”.
+description: Look at and query the person's registered data sources (CSV/Parquet files, Postgres, MySQL, SQLite, DuckDB, Redshift, Trino or Presto including Hive tables, Snowflake, Spark) read-only with the fons command line. Use when they ask what is in a table, how many rows match, or to compare numbers across sources.
 ---
 
 # fons
@@ -12,16 +12,10 @@ read-only. You run it in the shell.
 
 Run `fons version`. If the command is not found, tell the person that fons is a separate
 program that must already be on their computer, and that the fons project's own
-[install guide](https://github.com/Meerkatia/fons#install) covers Linux and macOS. Suggest checking PATH if already installed. Do not try to get it yourself.
+documentation explains how to get it. Do not try to get it yourself.
 
 If `fons ls` shows no sources, tell the person that they need to register one with fons
 first. Registering is their step, because a source can refer to a password.
-
-If the source list is empty, link the [sample CSV](https://github.com/Meerkatia/fons#fons).
-Explain that a project source appears only in its project context. Ask the user
-to run `fons ls` there and retry the question. Never ask them to paste credentials.
-For a bare invocation with sources available, offer to describe a table or count
-rows and wait for their choice before reading records. Reply in their language.
 
 ## Steps
 

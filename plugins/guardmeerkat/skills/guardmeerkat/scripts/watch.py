@@ -61,7 +61,7 @@ def find_units(roots: list[str], files: list[str]) -> list[str]:
             except OSError:
                 continue
             subdirs = [os.path.join(d, e) for e in entries if e not in SKIP_DIRS and os.path.isdir(os.path.join(d, e)) and not os.path.islink(os.path.join(d, e))]
-            loose = [os.path.join(d, e) for e in entries if e.endswith(".md") and os.path.isfile(os.path.join(d, e))]
+            loose = [os.path.join(d, e) for e in entries if e.endswith((".md", ".mdc")) and os.path.isfile(os.path.join(d, e))]
             if depth == 0:
                 units.extend(loose)  # single-file commands and agents
             stack.extend((s, depth + 1) for s in subdirs)
