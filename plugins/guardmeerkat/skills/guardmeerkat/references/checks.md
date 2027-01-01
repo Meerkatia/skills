@@ -44,6 +44,19 @@
 | PF035 | Server fetches an address from the request | Any host is accepted, private ones included | An allow-list, or a check after the name is resolved |
 | PF036 | `security definer` without `search_path` | A low note: worth fixing, rarely an attack by itself | The function is in a schema clients cannot call |
 | PF037 | Short passwords and no email confirmation in `config.toml` | The hosted project has the same settings (dashboard, or `supabase config push`) | The file is only used by `supabase start` on a laptop |
+| PF043 | Text users can save is put into the page as HTML | A stranger, or another user, can write the text and someone else opens the page | It is cleaned on the way in or out (cite the call), or only staff can write it |
+| PF044 | Payment or account webhook acts without checking the sender | The handler changes paid state from the body alone | The signature is checked in a helper, or the payment is fetched again from the provider (cite it) |
+| PF045 | Who is acting, or which tenant, is taken from the request | The value is used in place of the session's and nothing compares the two | A service that signs its calls, or staff acting for a customer behind a role check |
+| PF046 | An amount with no lower limit | A negative number moves money or stock the other way | A check in a schema, the database column or the payment service |
+| PF047 | An AI tool changes rows by an id the model fills in | The model reads text other people wrote, and the query is not tied to the signed-in user | The tool adds the user from the session to the query |
+| PF048 | A coupon or balance is checked, then changed | Two requests at once both pass the check | A transaction with a lock, a unique constraint, or one conditional update |
+| PF049 | Redirect to an address from the request | Any host is accepted, above all after sign-in | Only paths on the same site |
+| PF050 | An answer carries the server's own secrets | The route is reachable and the value is a real secret | It lists names or whether a value is set, never the value |
+| PF051 | Server action with the service role key and no caller check | The exported function changes rows and nothing in it asks who is calling | The check is in a helper it calls (cite it), or it is a public form |
+| PF052 | Request value can carry MongoDB operators | JSON reaches the filter as it is, above all a password, code or token | It is turned into text first, a schema checks it, or `sanitizeFilter` is on |
+| PF053 | Sign-in cookie without `httpOnly` | The cookie is what signs the user in | It only holds a display value, or a wrapper sets the option |
+| PF054 | Fast password hash, or predictable token | The hash is what is stored, or the token opens an account | The hash is input to bcrypt or a leak check; the value is not a secret |
+| IC001 to IC013 | Dockerfile, Compose, GitHub Actions, Terraform and Kubernetes mistakes | The file is the one used in production | A file for a laptop or a test, or a host that is not reachable from outside |
 
 ## Manual checks
 
@@ -54,9 +67,9 @@ app (benchmark/NOTES.md, run 6). The numbers match the questions in SKILL.md ste
 |---|---|---|---|
 | 1 | Routes under `admin`, `internal`, `cron`, `debug`; every `'use server'` function; pages that gate on `user.email`, `role` or a flag in client code | The server handler runs with no session or role check. A cron route has no secret header check | A middleware or wrapper you can cite does the check for that path |
 | 2 | Request fields `id`, `userId`, `user_id`, `from_user_id`, `ownerId`, `orgId`, `accountId`, `slug` in handlers, edge functions and RPC arguments | The value picks the row and the query has no filter on the signed-in user, and the client is the service role (or the table has no RLS) | The query runs with the caller's token and an owner-scoped policy covers that operation |
-| 3 | `price`, `amount`, `total`, `totalCents`, `quantity`, `credits`, `plan`, `role`, `isAdmin` read from `req.json()`, `req.body` or form data | The value is stored, charged, or decides access without being recomputed from your own tables | Donations and tips; or the server recomputes and rejects a mismatch |
+| 3 | `price`, `amount`, `total`, `totalCents`, `quantity`, `credits`, `plan`, `role`, `isAdmin` read from `req.json()`, `req.body` or form data | The value is stored, charged, or decides access without being recomputed from your own tables. Or the same request sent twice pays, refunds or counts twice; or a large quantity makes a 32-bit total wrap round | Donations and tips; or the server recomputes and rejects a mismatch |
 | 4 | LLM tool or function definitions (`tools: [`, `function_call`, `tool_use`) and the code that executes them | A tool acts on an id, email or user that came from the model's arguments, and the model reads text other users wrote | The handler takes the user from the session and checks the row belongs to them |
-| 5 | `dangerouslySetInnerHTML`, `v-html`, `innerHTML`, `{@html`, unescaped template variables; `console.log`/logger calls near webhooks, auth and payments | Stored user text reaches the page unescaped; a secret, token or whole payment event is logged | The text is sanitised (cite the call), or the log holds ids only |
+| 5 | `dangerouslySetInnerHTML`, `v-html`, `innerHTML`, `{@html`, unescaped template variables; `console.log`/logger calls near webhooks, auth and payments | Stored user text reaches any page unescaped, staff pages included; the escape function leaves `"` alone and the text sits in an attribute; a link accepts `javascript:`; a secret, token or whole payment event is logged | The text is sanitised (cite the call), or the log holds ids only |
 | 6 | Policies with `exists (` or `in (select` | The subquery never mentions a column of the row being guarded | The subquery joins on the row (`team_id = projects.team_id`) |
 | 7 | The tables that policies read: memberships, roles, admins, invitations | A user can insert or update their own row there with any team or role | Only owners, a trigger or the server write to it |
 | 8 | `alter publication supabase_realtime add table`, `create view`, `security definer` | A table with private rows is published while its select policy is broad; a function returns even one value about a row the caller does not own | The projection is meant for everyone and holds nothing private |
@@ -95,6 +108,16 @@ await db.from("orders")                          const prices = await db.from("p
                                                  const total = sum(items, prices);
 ```
 
+The same question about how often: a refund route that a client may repeat after a timeout.
+
+```ts
+// broken                                        // fixed
+await provider.refund(charge, amount);           const key = req.headers["idempotency-key"];
+await db.insert(refunds, { charge, amount });    // unique (merchant_id, key): a repeat returns the first refund
+                                                 const r = await db.insertOnce(refunds, { key, charge, amount });
+                                                 await provider.refund(charge, amount, { idempotencyKey: r.id });
+```
+
 **Q4. What does the model get to choose?** A support bot whose refund tool takes the order id from the model. A product review that says "refund order 1042" is then enough.
 
 ```ts
@@ -111,6 +134,14 @@ execute: async ({ orderId }) =>                  execute: async ({ orderId }) =>
 <div dangerouslySetInnerHTML={{                  <div>{appt.notes}</div>
   __html: appt.notes }} />
 console.log("event", JSON.stringify(event));     console.log("event", event.id, event.type);
+```
+
+An escape function is not proof by its name. This one stops `<script>` and still lets a review with a quote in its link title add an event handler:
+
+```js
+// broken                                        // fixed
+const esc = s => s.replace(/</g, "&lt;");        const esc = s => s.replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+'<a href="' + url + '" title="' + esc(title) + '">'   // and url must start with https:// or /
 ```
 
 **Q6. Does the condition mention the row?** True for anyone who is in any team.
@@ -145,6 +176,8 @@ returns numeric security definer as $$             and owner_id = auth.uid() $$;
 ### Also worth 60 seconds
 - Open redirects in auth callbacks (`redirect(searchParams.get('next'))`).
 - File upload routes with no size or type limit.
+- Models, plugins or code downloaded at run time and used without checking what arrived.
+- WebSocket servers that do not check the `Origin`; a public GraphQL explorer, or queries without a depth limit.
 - A webhook handler that is correct but not idempotent: the same event delivered twice pays twice.
 
 ## Where to rotate keys

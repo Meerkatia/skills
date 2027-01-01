@@ -24,7 +24,7 @@
         "source": "git-subdir",
         "url": "https://github.com/Meerkatia/fons.git",
         "path": "plugins/fons",
-        "sha": "cdddfbfbbfd7883d73a7c1ed47bbef87c54b46f8"
+        "sha": "d8a52ad71c2109d65a34a0ed227090338bb3cbe3"
       },
       "description": "Query anything. One binary. Run read-only SQL across CSV, Parquet, PostgreSQL, MySQL, DuckDB and more. Needs the fons program."
     },
@@ -34,7 +34,7 @@
         "source": "git-subdir",
         "url": "https://github.com/Meerkatia/de-arsenal.git",
         "path": "plugins/de-arsenal",
-        "sha": "9459ea7fab560d19067ed0c78153d3e68f6dc28e"
+        "sha": "c9fe6ff4367b75ffb49b5639adcfcb7240053558"
       },
       "description": "Your pipeline failed halfway. Pick up where it stopped. Build resilient data pipelines with automatic resume and preview SQL changes before publishing. Uses the DE Arsenal CLI."
     },
@@ -43,7 +43,7 @@
       "source": {
         "source": "url",
         "url": "https://github.com/Meerkatia/guardmeerkat.git",
-        "sha": "c5bc12321bcf040d8f26f2743fdf502839c96743"
+        "sha": "190959aebe56a14e2689b6e002ac17587ecb363e"
       },
       "description": "Your AI built an app. Is it safe to ship? Check for exposed secrets, misconfigurations and risky AI skills before launch."
     }
